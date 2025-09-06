@@ -216,6 +216,90 @@ function App() {
         }
     };
 
+    const autoRecordFullSong = async () => {
+        if (!audioRef.current || !visualizerRef.current) return;
+        
+        try {
+            // Reset audio to start
+            audioRef.current.currentTime = 0;
+            
+            // Start recording
+            const stream = await navigator.mediaDevices.getDisplayMedia({
+                video: {
+                    displaySurface: 'browser',
+                },
+                audio: true,
+                preferCurrentTab: true,
+            });
+
+            // Use Region Capture API if available
+            if (stream.getVideoTracks()[0].cropTo) {
+                const cropTarget = await CropTarget.fromElement(visualizerRef.current);
+                await stream.getVideoTracks()[0].cropTo(cropTarget);
+            }
+
+            const mediaRecorder = new MediaRecorder(stream, {
+                mimeType: 'video/webm;codecs=vp9,opus'
+            });
+
+            mediaRecorderRef.current = mediaRecorder;
+            recordedChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    recordedChunksRef.current.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunksRef.current, {
+                    type: 'video/webm'
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'not-my-fault-lyrics.webm';
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                // Stop all tracks
+                stream.getTracks().forEach(track => track.stop());
+                setRecordingStatus('Recording saved!');
+                setTimeout(() => setRecordingStatus(''), 3000);
+            };
+
+            // Set up audio ended listener to stop recording
+            const handleAudioEnded = () => {
+                if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+                    mediaRecorderRef.current.stop();
+                    setIsRecording(false);
+                    setIsPlaying(false);
+                    audioRef.current.removeEventListener('ended', handleAudioEnded);
+                }
+            };
+            
+            audioRef.current.addEventListener('ended', handleAudioEnded);
+
+            // Start recording and playing
+            mediaRecorder.start();
+            setIsRecording(true);
+            setRecordingStatus('Recording full song...');
+            
+            // Start playback after a small delay to ensure recording is ready
+            setTimeout(() => {
+                if (audioContextRef.current?.state === 'suspended') {
+                    audioContextRef.current.resume();
+                }
+                audioRef.current.play();
+                setIsPlaying(true);
+            }, 500);
+            
+        } catch (err) {
+            console.error('Error starting auto recording:', err);
+            setRecordingStatus('Error: ' + err.message);
+        }
+    };
+
     return h('div', null, [
         h('div', { 
             id: 'visualizer', 
@@ -243,6 +327,11 @@ function App() {
                 onClick: isRecording ? stopRecording : startRecording,
                 disabled: !transcriptionData
             }, isRecording ? 'Stop Recording' : 'Start Recording'),
+            h('button', { 
+                onClick: autoRecordFullSong,
+                disabled: !transcriptionData || isRecording,
+                style: { background: '#0f0', color: '#000', fontWeight: 'bold' }
+            }, '🎬 Auto Record Full Song'),
             h('span', { id: 'status' }, recordingStatus)
         ])
     ]);
