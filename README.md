@@ -12,16 +12,17 @@ A web-based lyrics synchronizer with spectrum visualization and video recording 
 
 ## Setup
 
-1. Start the local server:
+1. Start the dev server:
 ```bash
-# Using Bun (recommended)
-bun serve.js
+# Using Bun (simplest - automatic bundling & serving)
+bun index2.html
 
-# Or using Python
-python3 serve.py
+# Or with custom server scripts:
+bun serve.js    # Bun server with CORS headers
+python3 serve.py # Python alternative
 ```
 
-2. Open http://localhost:4321 in Chrome/Edge
+2. Bun will automatically open the browser, or visit the URL it shows
 
 ## Usage
 
