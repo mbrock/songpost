@@ -1,26 +1,36 @@
 import { h, render, Component } from 'https://esm.sh/preact@10.19.3';
 import { useState, useEffect, useRef } from 'https://esm.sh/preact@10.19.3/hooks';
 
-// Load transcription data
+// Load and preprocess transcription data
 let transcriptionData = null;
 
 fetch('./transcription.json')
     .then(res => res.json())
     .then(data => {
         transcriptionData = data;
-        // Fix timing issues
         const words = data.words || [];
+        
+        // Preprocess timing data for smooth interpolation
         for (let i = 0; i < words.length; i++) {
-            if (i < words.length - 1 && words[i].end === words[i].start) {
-                words[i].end = words[i + 1].start;
-            } else if (words[i].end === words[i].start) {
-                words[i].end = words[i].start + 0.3;
+            // Fix zero-duration words
+            if (words[i].end <= words[i].start) {
+                if (i < words.length - 1) {
+                    // Use gap to next word or 0.3 seconds
+                    const gap = words[i + 1].start - words[i].start;
+                    words[i].end = words[i].start + Math.min(gap * 0.8, 0.3);
+                } else {
+                    words[i].end = words[i].start + 0.3;
+                }
             }
+            
+            // Add interpolation helpers
+            words[i].duration = words[i].end - words[i].start;
+            words[i].center = (words[i].start + words[i].end) / 2;
         }
     });
 
 function App() {
-    const [currentWordIndex, setCurrentWordIndex] = useState(-1);
+    const [currentTime, setCurrentTime] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     const [recordingStatus, setRecordingStatus] = useState('');
@@ -56,28 +66,24 @@ function App() {
         const audio = audioRef.current;
         
         const handleTimeUpdate = () => {
-            const currentTime = audio.currentTime;
+            const time = audio.currentTime;
+            setCurrentTime(time);
+            
+            // Auto-scroll to keep current words in view
             const words = transcriptionData.words || [];
+            const currentIndex = words.findIndex(w => time >= w.start && time < w.end);
             
-            // Find current word index based on time
-            const index = words.findIndex(w => 
-                currentTime >= w.start && currentTime < w.end
-            );
-            
-            setCurrentWordIndex(index);
-            
-            // Auto-scroll to keep current word in view
-            if (index >= 0 && lyricsRef.current) {
+            if (currentIndex >= 0 && lyricsRef.current) {
                 const wordElements = lyricsRef.current.querySelectorAll('.word');
-                if (wordElements[index]) {
-                    const element = wordElements[index];
+                if (wordElements[currentIndex]) {
+                    const element = wordElements[currentIndex];
                     const container = lyricsRef.current;
                     const elementRect = element.getBoundingClientRect();
                     const containerRect = container.getBoundingClientRect();
                     
-                    // Check if element is out of view
-                    if (elementRect.bottom > containerRect.bottom - 100 || 
-                        elementRect.top < containerRect.top + 100) {
+                    // Smooth scroll if needed
+                    if (elementRect.bottom > containerRect.bottom - 150 || 
+                        elementRect.top < containerRect.top + 150) {
                         element.scrollIntoView({ 
                             behavior: 'smooth', 
                             block: 'center',
@@ -91,6 +97,76 @@ function App() {
         audio.addEventListener('timeupdate', handleTimeUpdate);
         return () => audio.removeEventListener('timeupdate', handleTimeUpdate);
     }, [transcriptionData]);
+    
+    // Calculate smooth highlighting for each word
+    const getWordStyle = (word, index) => {
+        const time = currentTime;
+        const words = transcriptionData?.words || [];
+        
+        // Calculate a continuous position in the lyrics
+        // This helps handle timing glitches by considering neighboring words
+        let intensity = 0;
+        
+        // Primary intensity from distance to word center
+        const distance = Math.abs(word.center - time);
+        const primaryIntensity = Math.exp(-distance * distance / 0.5);
+        
+        // Check if we're in or near this word's time range
+        if (time >= word.start - 0.1 && time <= word.end + 0.1) {
+            // We're in the word's time range (with small buffer)
+            const progress = Math.max(0, Math.min(1, (time - word.start) / Math.max(0.1, word.duration)));
+            intensity = 0.7 + 0.3 * Math.cos(progress * Math.PI + Math.PI); // Smooth wave from 0.7 to 1 to 0.7
+        } else if (distance < 1.0) {
+            // Close to the word - use distance-based intensity
+            intensity = primaryIntensity * 0.8;
+        } else {
+            // Far from word
+            intensity = primaryIntensity * 0.3;
+        }
+        
+        // Smooth intensity with neighboring words to handle gaps
+        if (index > 0 && time > words[index - 1].end && time < word.start) {
+            // We're in a gap between words - interpolate
+            const gapProgress = (time - words[index - 1].end) / (word.start - words[index - 1].end);
+            const neighborIntensity = 0.5 * (1 - Math.abs(gapProgress - 0.5) * 2);
+            intensity = Math.max(intensity, neighborIntensity);
+        }
+        
+        // Visual properties based on intensity
+        const opacity = 0.35 + intensity * 0.65;
+        const scale = 1 + intensity * 0.25;
+        const glow = intensity * 25;
+        
+        // Color calculation with smooth transitions
+        let r, g, b;
+        if (time > word.end + 1.0) {
+            // Past words - gray
+            const age = Math.min(3, time - word.end) / 3;
+            r = g = b = Math.floor(200 - age * 100);
+        } else if (intensity > 0.4) {
+            // Active words - cyan glow
+            const cyanAmount = intensity;
+            r = Math.floor(200 + 55 * (1 - cyanAmount));
+            g = Math.floor(200 + 55 * intensity);
+            b = 255;
+        } else {
+            // Future words - white
+            r = g = b = Math.floor(200 + intensity * 55);
+        }
+        
+        // Add some variance to make it more organic
+        const wobble = Math.sin(time * 3 + index * 0.5) * 0.02 * intensity;
+        
+        return {
+            opacity: opacity,
+            transform: `scale(${scale + wobble})`,
+            color: `rgb(${r}, ${g}, ${b})`,
+            textShadow: intensity > 0.3 ? 
+                `0 0 ${glow}px rgba(0, 255, 255, ${intensity * 0.7}), 2px 2px 4px rgba(0, 0, 0, 0.8)` :
+                '2px 2px 4px rgba(0, 0, 0, 0.6)',
+            transition: 'all 0.12s cubic-bezier(0.4, 0, 0.2, 1)'
+        };
+    };
 
     useEffect(() => {
         if (isPlaying && canvasRef.current && analyserRef.current) {
@@ -238,9 +314,9 @@ function App() {
         if (!audioRef.current || !visualizerRef.current) return;
         
         try {
-            // Reset audio to start and reset word highlighting
+            // Reset audio to start and reset time tracking
             audioRef.current.currentTime = 0;
-            setCurrentWordIndex(-1);
+            setCurrentTime(0);
             
             // Start recording
             const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -338,8 +414,9 @@ function App() {
                 transcriptionData && transcriptionData.words ? 
                     transcriptionData.words.map((word, index) => 
                         h('span', {
-                            className: `word ${index === currentWordIndex ? 'active' : ''} ${index < currentWordIndex ? 'past' : ''}`,
-                            key: index
+                            className: 'word',
+                            key: index,
+                            style: getWordStyle(word, index)
                         }, word.word)
                     ) : 'Loading...'
             )
