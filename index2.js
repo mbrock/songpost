@@ -1,4 +1,5 @@
 // Modern vanilla JS lyrics visualizer with no dependencies
+import transcriptionData from './transcription.json';
 
 const state = {
   transcription: null,
@@ -17,10 +18,9 @@ const state = {
 // DOM elements (initialized after DOMContentLoaded)
 let els = {};
 
-// Load and preprocess transcription
-async function loadTranscription() {
-  const response = await fetch('./transcription.json');
-  const data = await response.json();
+// Preprocess transcription
+function preprocessTranscription() {
+  const data = transcriptionData;
   
   const words = data.words || [];
   const processed = [];
@@ -345,8 +345,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.appendChild(app);
   }
   
-  // Load transcription
-  await loadTranscription();
+  // Preprocess transcription
+  preprocessTranscription();
   
   // Setup audio
   setupAudio();
