@@ -512,12 +512,61 @@ function App() {
                     "•",
                   );
                 } else {
-                  // Regular word
+                  // Regular word - make it clickable for seeking
                   return h(
                     "span",
                     {
                       className: "word",
                       key: index,
+                      onClick: () => {
+                        if (audioRef.current && item.start !== undefined) {
+                          audioRef.current.currentTime = item.start;
+                          // Update the display immediately
+                          if (!isPlaying && lyricsRef.current) {
+                            const time = item.start;
+                            const items = transcriptionData.words || [];
+                            const wordElements = lyricsRef.current.querySelectorAll(".word");
+                            
+                            // Update styling for all words based on new time
+                            wordElements.forEach((element, elementIndex) => {
+                              let wordIndex = 0;
+                              let actualWordIndex = 0;
+                              for (let i = 0; i < items.length; i++) {
+                                if (items[i].type === "word") {
+                                  if (actualWordIndex === elementIndex) {
+                                    wordIndex = i;
+                                    break;
+                                  }
+                                  actualWordIndex++;
+                                }
+                              }
+                              
+                              const word = items[wordIndex];
+                              if (!word || word.type !== "word") return;
+                              
+                              // Apply the same continuous highlighting logic
+                              const distance = (time - word.center) / (word.duration + 0.5);
+                              const intensity = Math.exp(-distance * distance * 2);
+                              const pastFade = time > word.end ? Math.exp(-(time - word.end) * 0.5) : 1;
+                              const finalIntensity = intensity * pastFade;
+                              
+                              const opacity = 0.3 + finalIntensity * 0.7;
+                              const glow = finalIntensity * 30;
+                              const cyan = finalIntensity;
+                              const gray = 1 - pastFade;
+                              
+                              const r = Math.floor(180 + 75 * (1 - cyan) * (1 - gray * 0.5));
+                              const g = Math.floor(180 + 75 * (1 - gray * 0.5));
+                              const b = Math.floor(180 + 75 * (1 - gray * 0.5) + cyan * 75);
+                              
+                              element.style.opacity = opacity;
+                              element.style.color = `rgb(${r}, ${g}, ${b})`;
+                              element.style.textShadow = `0 0 ${glow}px rgba(0, 255, 255, ${finalIntensity * 0.6}), 2px 2px 4px rgba(0, 0, 0, ${0.5 + finalIntensity * 0.3})`;
+                            });
+                          }
+                        }
+                      },
+                      title: `Click to jump to ${Math.floor(item.start)}s`
                     },
                     item.word,
                   );

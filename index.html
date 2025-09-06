@@ -77,6 +77,13 @@
             text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
             will-change: opacity, color;
             transition: none; /* We'll handle transitions in JS for smoothness */
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .word:hover {
+            text-decoration: underline;
+            text-decoration-color: rgba(255, 255, 255, 0.3);
         }
 
         .controls {
