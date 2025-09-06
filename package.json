@@ -1,0 +1,16 @@
+{
+  "name": "songpost",
+  "module": "index.js",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/dom-mediacapture-transform": "^0.1.11"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@types/web": "^0.0.265"
+  }
+}

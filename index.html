@@ -1,147 +1,154 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Not My Fault - Lyrics Sync</title>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lyrics Visualizer</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
 
-        body {
-            font-family: 'Departure Mono', 'Courier New', monospace;
-            background: #000;
-            color: #fff;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-        }
+      body {
+        font-family: "Departure Mono", "Courier New", monospace;
+        background: #000;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
 
-        #app {
-            width: 100%;
-            max-width: 1280px;
-            padding: 20px;
-        }
+      #app {
+        width: 100%;
+        max-width: 1280px;
+        padding: 20px;
+      }
 
-        #visualizer {
-            width: 1280px;
-            height: 720px;
-            background: #000;
-            position: relative;
-            margin: 0 auto 20px;
-            overflow: hidden;
-        }
+      #visualizer {
+        width: 1280px;
+        height: 720px;
+        background: #000;
+        position: relative;
+        margin: 0 auto 20px;
+        overflow: hidden;
+      }
 
-        #spectrum-canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-        }
+      #spectrum-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
 
-        #lyrics-display {
-            position: absolute;
-            top: 50%;
-            left: 10%;
-            right: 10%;
-            transform: translateY(-50%);
-            font-size: 48px;
-            font-weight: bold;
-            text-align: center;
-            z-index: 10;
-            max-height: 60%;
-            overflow-y: auto;
-            overflow-x: hidden;
-            scroll-behavior: smooth;
-            padding: 20px;
-            /* Hide scrollbar */
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-        }
-        
-        #lyrics-display::-webkit-scrollbar {
-            display: none;
-        }
-        
-        .word {
-            display: inline-block;
-            margin: 0 8px;
-            padding: 4px;
-            opacity: 0.4;
-            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
-            will-change: opacity, color;
-            transition: none; /* We'll handle transitions in JS for smoothness */
-            cursor: pointer;
-            user-select: none;
-        }
-        
-        .word:hover {
-            text-decoration: underline;
-            text-decoration-color: rgba(255, 255, 255, 0.3);
-        }
+      #lyrics-display {
+        position: absolute;
+        top: 50%;
+        left: 10%;
+        right: 10%;
+        transform: translateY(-50%);
+        font-size: 48px;
+        font-weight: bold;
+        text-align: center;
+        max-height: 60%;
+        overflow-y: auto;
+        padding: 20px;
+        scrollbar-width: none;
+      }
 
-        .controls {
-            display: flex;
-            gap: 10px;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 10px;
-        }
+      #lyrics-display::-webkit-scrollbar {
+        display: none;
+      }
 
-        button {
-            padding: 10px 20px;
-            font-family: inherit;
-            font-size: 14px;
-            background: #fff;
-            color: #000;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
+      .word {
+        display: inline-block;
+        margin: 0 8px;
+        padding: 4px;
+        cursor: pointer;
+        user-select: none;
+        will-change: opacity, color;
+      }
 
-        button:hover {
-            background: #ddd;
-        }
+      .word:hover {
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.3);
+      }
 
-        button:disabled {
-            background: #666;
-            color: #999;
-            cursor: not-allowed;
-        }
+      .controls {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+      }
 
-        #status {
-            margin-left: 20px;
-            font-size: 14px;
-            color: #0f0;
-        }
+      button {
+        padding: 10px 20px;
+        font-family: inherit;
+        font-size: 14px;
+        background: #fff;
+        color: #000;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+      }
 
-        audio {
-            width: 100%;
-            max-width: 600px;
-        }
+      button:hover {
+        background: #ddd;
+      }
+      button:disabled {
+        background: #666;
+        color: #999;
+        cursor: not-allowed;
+      }
 
-        .recording {
-            border: 3px solid #f00;
-            animation: pulse 1s infinite;
-        }
+      #auto-record-btn {
+        background: #0f0;
+        font-weight: bold;
+      }
 
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+      #status {
+        margin-left: 20px;
+        font-size: 14px;
+        color: #0f0;
+      }
+
+      audio {
+        width: 100%;
+        max-width: 600px;
+      }
+
+      .recording {
+        border: 3px solid #f00;
+        animation: pulse 1s infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
         }
+        50% {
+          opacity: 0.5;
+        }
+      }
     </style>
-</head>
-<body>
-    <div id="app"></div>
-    <script type="module" src="index.js"></script>
-</body>
+  </head>
+  <body>
+    <div id="app">
+      <div id="visualizer">
+        <canvas id="spectrum-canvas" width="1280" height="720"></canvas>
+        <div id="lyrics-display">Loading...</div>
+      </div>
+      <div class="controls">
+        <audio id="audio" controls></audio>
+        <button id="auto-record-btn">Export</button>
+        <span id="status"></span>
+      </div>
+    </div>
+    <script type="module" src="index.ts"></script>
+  </body>
 </html>
