@@ -84,6 +84,7 @@ function App() {
   const animationRef = useRef(null);
   const lyricsAnimationRef = useRef(null);
   const wordElementsRef = useRef([]);
+  const isSeekingRef = useRef(false);
 
   useEffect(() => {
     // Set up audio context and analyser for spectrum visualization
@@ -194,23 +195,33 @@ function App() {
       lyricsAnimationRef.current = requestAnimationFrame(animateLyrics);
     };
 
+    // Handle seeking start
+    const handleSeeking = () => {
+      isSeekingRef.current = true;
+    };
+    
     // Handle seek events
     const handleSeeked = () => {
       if (audioRef.current) {
         lastScrollIndex = -1; // Reset scroll index to force re-scroll
         updateLyrics(audioRef.current.currentTime);
+        // Clear seeking flag
+        setTimeout(() => {
+          isSeekingRef.current = false;
+        }, 50);
       }
     };
 
     // Handle time updates when not playing (for seeking while paused)
     const handleTimeUpdate = () => {
-      if (!isPlaying && audioRef.current) {
+      if (!isPlaying && audioRef.current && !isSeekingRef.current) {
         updateLyrics(audioRef.current.currentTime);
       }
     };
 
     // Add event listeners
     const audio = audioRef.current;
+    audio.addEventListener("seeking", handleSeeking);
     audio.addEventListener("seeked", handleSeeked);
     audio.addEventListener("timeupdate", handleTimeUpdate);
 
@@ -230,6 +241,7 @@ function App() {
       if (lyricsAnimationRef.current) {
         cancelAnimationFrame(lyricsAnimationRef.current);
       }
+      audio.removeEventListener("seeking", handleSeeking);
       audio.removeEventListener("seeked", handleSeeked);
       audio.removeEventListener("timeupdate", handleTimeUpdate);
     };
@@ -518,52 +530,19 @@ function App() {
                     {
                       className: "word",
                       key: index,
-                      onClick: () => {
+                      onClick: (e) => {
+                        e.preventDefault();
                         if (audioRef.current && item.start !== undefined) {
+                          // Set seeking flag to prevent interference
+                          isSeekingRef.current = true;
+                          
+                          // Perform the seek
                           audioRef.current.currentTime = item.start;
-                          // Update the display immediately
-                          if (!isPlaying && lyricsRef.current) {
-                            const time = item.start;
-                            const items = transcriptionData.words || [];
-                            const wordElements = lyricsRef.current.querySelectorAll(".word");
-                            
-                            // Update styling for all words based on new time
-                            wordElements.forEach((element, elementIndex) => {
-                              let wordIndex = 0;
-                              let actualWordIndex = 0;
-                              for (let i = 0; i < items.length; i++) {
-                                if (items[i].type === "word") {
-                                  if (actualWordIndex === elementIndex) {
-                                    wordIndex = i;
-                                    break;
-                                  }
-                                  actualWordIndex++;
-                                }
-                              }
-                              
-                              const word = items[wordIndex];
-                              if (!word || word.type !== "word") return;
-                              
-                              // Apply the same continuous highlighting logic
-                              const distance = (time - word.center) / (word.duration + 0.5);
-                              const intensity = Math.exp(-distance * distance * 2);
-                              const pastFade = time > word.end ? Math.exp(-(time - word.end) * 0.5) : 1;
-                              const finalIntensity = intensity * pastFade;
-                              
-                              const opacity = 0.3 + finalIntensity * 0.7;
-                              const glow = finalIntensity * 30;
-                              const cyan = finalIntensity;
-                              const gray = 1 - pastFade;
-                              
-                              const r = Math.floor(180 + 75 * (1 - cyan) * (1 - gray * 0.5));
-                              const g = Math.floor(180 + 75 * (1 - gray * 0.5));
-                              const b = Math.floor(180 + 75 * (1 - gray * 0.5) + cyan * 75);
-                              
-                              element.style.opacity = opacity;
-                              element.style.color = `rgb(${r}, ${g}, ${b})`;
-                              element.style.textShadow = `0 0 ${glow}px rgba(0, 255, 255, ${finalIntensity * 0.6}), 2px 2px 4px rgba(0, 0, 0, ${0.5 + finalIntensity * 0.3})`;
-                            });
-                          }
+                          
+                          // Clear seeking flag after a short delay
+                          setTimeout(() => {
+                            isSeekingRef.current = false;
+                          }, 100);
                         }
                       },
                       title: `Click to jump to ${Math.floor(item.start)}s`
