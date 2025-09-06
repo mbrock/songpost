@@ -138,7 +138,6 @@ function App() {
                 
                 // Apply smooth styles directly to DOM for better performance
                 const opacity = 0.35 + intensity * 0.65;
-                const scale = 1 + intensity * 0.25;
                 const glow = intensity * 25;
                 
                 let r, g, b;
@@ -155,7 +154,6 @@ function App() {
                 }
                 
                 element.style.opacity = opacity;
-                element.style.transform = `scale(${scale})`;
                 element.style.color = `rgb(${r}, ${g}, ${b})`;
                 element.style.textShadow = intensity > 0.3 ? 
                     `0 0 ${glow}px rgba(0, 255, 255, ${intensity * 0.7}), 2px 2px 4px rgba(0, 0, 0, 0.8)` :
