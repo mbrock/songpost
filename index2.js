@@ -81,32 +81,8 @@ function renderLyrics() {
       word.dataset.start = item.start;
       word.dataset.index = i;
       
-      word.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        
-        // Stop current animation to prevent conflicts
-        if (state.lyricsAnimationId) {
-          cancelAnimationFrame(state.lyricsAnimationId);
-          state.lyricsAnimationId = null;
-        }
-        
-        // Set seeking flag before changing time
-        state.isSeeking = true;
-        
-        // Perform the seek
-        els.audio.currentTime = parseFloat(item.start);
-        
-        // Force immediate update
-        animateLyrics();
-        
-        // Clear seeking flag and restart animation if playing
-        setTimeout(() => {
-          state.isSeeking = false;
-          if (state.isPlaying && !state.lyricsAnimationId) {
-            animateLyrics();
-          }
-        }, 200);
+      word.addEventListener('click', () => {
+        els.audio.currentTime = item.start;
       });
       
       els.lyrics.appendChild(word);
@@ -116,7 +92,7 @@ function renderLyrics() {
 
 // Smooth lyrics animation
 function animateLyrics() {
-  if (!els.audio || !state.transcription || state.isSeeking) return;
+  if (!els.audio || !state.transcription) return;
   
   const time = els.audio.currentTime;
   const words = els.lyrics.querySelectorAll('.word');
@@ -322,12 +298,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     status: document.getElementById('status') || document.createElement('span')
   };
   
-  // Setup audio element if not in HTML
-  if (!els.audio.id) {
-    els.audio.id = 'audio';
-    els.audio.src = './not-my-fault.mp3';
-    els.audio.controls = true;
-  }
+  // Download and set audio as blob URL to ensure full preload
+  updateStatus('Loading audio...');
+  const audioResponse = await fetch('./not-my-fault.mp3');
+  const audioBlob = await audioResponse.blob();
+  const audioUrl = URL.createObjectURL(audioBlob);
+  els.audio.src = audioUrl;
+  els.audio.controls = true;
+  updateStatus('');
   
   // Setup canvas if not in HTML
   if (!els.canvas.id) {
@@ -386,54 +364,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (state.lyricsAnimationId) cancelAnimationFrame(state.lyricsAnimationId);
   });
   
-  els.audio.addEventListener('seeking', () => state.isSeeking = true);
-  
   els.audio.addEventListener('seeked', () => {
     state.lastScrollIndex = -1;
-    
-    // Update display immediately after seek
-    const time = els.audio.currentTime;
-    const words = els.lyrics.querySelectorAll('.word');
-    const items = state.transcription.words;
-    
-    // Force update all word styles
-    let wordIndex = 0;
-    items.forEach((item, i) => {
-      if (item.type !== 'word') return;
-      const element = words[wordIndex++];
-      if (!element) return;
-      
-      const distance = (time - item.center) / (item.duration + 0.5);
-      const intensity = Math.exp(-distance * distance * 2);
-      const pastFade = time > item.end ? Math.exp(-(time - item.end) * 0.5) : 1;
-      const final = intensity * pastFade;
-      
-      element.style.opacity = 0.3 + final * 0.7;
-      const glow = final * 30;
-      const cyan = final;
-      const gray = 1 - pastFade;
-      
-      const r = Math.floor(180 + 75 * (1 - cyan) * (1 - gray * 0.5));
-      const g = Math.floor(180 + 75 * (1 - gray * 0.5));
-      const b = Math.floor(180 + 75 * (1 - gray * 0.5) + cyan * 75);
-      
-      element.style.color = `rgb(${r}, ${g}, ${b})`;
-      element.style.textShadow = `0 0 ${glow}px rgba(0, 255, 255, ${final * 0.6}), 2px 2px 4px rgba(0, 0, 0, ${0.5 + final * 0.3})`;
-    });
-    
-    // Clear seeking flag
-    setTimeout(() => {
-      state.isSeeking = false;
-      // Restart animation if playing
-      if (state.isPlaying && !state.lyricsAnimationId) {
-        animateLyrics();
-      }
-    }, 100);
+    if (!state.isPlaying) updateLyricsDisplay(els.audio.currentTime);
   });
   
   els.audio.addEventListener('timeupdate', () => {
-    if (!state.isPlaying && !state.isSeeking) {
-      animateLyrics();
+    if (!state.isPlaying) {
+      updateLyricsDisplay(els.audio.currentTime);
     }
   });
   
