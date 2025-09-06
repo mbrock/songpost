@@ -73,10 +73,11 @@
             display: inline-block;
             margin: 0 8px;
             padding: 4px;
-            transition: all 0.15s ease-out;
             opacity: 0.4;
             text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
             transform-origin: center;
+            will-change: transform, opacity, color;
+            transition: none; /* We'll handle transitions in JS for smoothness */
         }
 
         .controls {

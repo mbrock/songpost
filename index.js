@@ -78,6 +78,8 @@ function App() {
     const audioContextRef = useRef(null);
     const analyserRef = useRef(null);
     const animationRef = useRef(null);
+    const lyricsAnimationRef = useRef(null);
+    const wordElementsRef = useRef([]);
 
     useEffect(() => {
         // Set up audio context and analyser for spectrum visualization
@@ -95,23 +97,80 @@ function App() {
         }
     }, []);
 
+    // Smooth animation loop for lyrics
     useEffect(() => {
-        if (!audioRef.current || !transcriptionData) return;
-
-        const audio = audioRef.current;
+        if (!audioRef.current || !transcriptionData || !lyricsRef.current) return;
         
-        const handleTimeUpdate = () => {
-            const time = audio.currentTime;
-            setCurrentTime(time);
+        let lastScrollIndex = -1;
+        
+        const animateLyrics = () => {
+            if (!audioRef.current || !isPlaying) return;
             
-            // Auto-scroll to keep current words in view
+            const time = audioRef.current.currentTime;
             const items = transcriptionData.words || [];
+            const wordElements = lyricsRef.current.querySelectorAll('.word');
+            
+            // Update each word's style smoothly
+            wordElements.forEach((element, elementIndex) => {
+                // Find the corresponding word item
+                let wordIndex = 0;
+                let actualWordIndex = 0;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type === 'word') {
+                        if (actualWordIndex === elementIndex) {
+                            wordIndex = i;
+                            break;
+                        }
+                        actualWordIndex++;
+                    }
+                }
+                
+                const word = items[wordIndex];
+                if (!word || word.type !== 'word') return;
+                
+                // Calculate smooth intensity
+                const distance = Math.abs(word.center - time);
+                let intensity = Math.exp(-distance * distance / 0.5);
+                
+                // Boost if we're in the word's time range
+                if (time >= word.start - 0.1 && time <= word.end + 0.1) {
+                    const progress = Math.max(0, Math.min(1, (time - word.start) / Math.max(0.1, word.duration)));
+                    intensity = Math.max(intensity, 0.7 + 0.3 * Math.cos(progress * Math.PI + Math.PI));
+                }
+                
+                // Apply smooth styles directly to DOM for better performance
+                const opacity = 0.35 + intensity * 0.65;
+                const scale = 1 + intensity * 0.25;
+                const glow = intensity * 25;
+                
+                let r, g, b;
+                if (time > word.end + 1.0) {
+                    const age = Math.min(3, time - word.end) / 3;
+                    r = g = b = Math.floor(200 - age * 100);
+                } else if (intensity > 0.4) {
+                    const cyanAmount = intensity;
+                    r = Math.floor(200 + 55 * (1 - cyanAmount));
+                    g = Math.floor(200 + 55 * intensity);
+                    b = 255;
+                } else {
+                    r = g = b = Math.floor(200 + intensity * 55);
+                }
+                
+                element.style.opacity = opacity;
+                element.style.transform = `scale(${scale})`;
+                element.style.color = `rgb(${r}, ${g}, ${b})`;
+                element.style.textShadow = intensity > 0.3 ? 
+                    `0 0 ${glow}px rgba(0, 255, 255, ${intensity * 0.7}), 2px 2px 4px rgba(0, 0, 0, 0.8)` :
+                    '2px 2px 4px rgba(0, 0, 0, 0.6)';
+            });
+            
+            // Auto-scroll logic
             const currentIndex = items.findIndex(item => 
                 item.type === 'word' && time >= item.start && time < item.end
             );
             
-            if (currentIndex >= 0 && lyricsRef.current) {
-                // Get all children including breaks and pauses
+            if (currentIndex >= 0 && currentIndex !== lastScrollIndex) {
+                lastScrollIndex = currentIndex;
                 const allElements = lyricsRef.current.children;
                 if (allElements[currentIndex]) {
                     const element = allElements[currentIndex];
@@ -119,7 +178,6 @@ function App() {
                     const elementRect = element.getBoundingClientRect();
                     const containerRect = container.getBoundingClientRect();
                     
-                    // Smooth scroll if needed
                     if (elementRect.bottom > containerRect.bottom - 150 || 
                         elementRect.top < containerRect.top + 150) {
                         element.scrollIntoView({ 
@@ -130,94 +188,20 @@ function App() {
                     }
                 }
             }
+            
+            lyricsAnimationRef.current = requestAnimationFrame(animateLyrics);
         };
-
-        audio.addEventListener('timeupdate', handleTimeUpdate);
-        return () => audio.removeEventListener('timeupdate', handleTimeUpdate);
-    }, [transcriptionData]);
-    
-    // Calculate smooth highlighting for each word
-    const getWordStyle = (item, index) => {
-        // Skip styling for non-word items
-        if (item.type !== 'word') return {};
         
-        const word = item;
-        const time = currentTime;
-        const words = transcriptionData?.words || [];
-        
-        // Calculate a continuous position in the lyrics
-        // This helps handle timing glitches by considering neighboring words
-        let intensity = 0;
-        
-        // Primary intensity from distance to word center
-        const distance = Math.abs(word.center - time);
-        const primaryIntensity = Math.exp(-distance * distance / 0.5);
-        
-        // Check if we're in or near this word's time range
-        if (time >= word.start - 0.1 && time <= word.end + 0.1) {
-            // We're in the word's time range (with small buffer)
-            const progress = Math.max(0, Math.min(1, (time - word.start) / Math.max(0.1, word.duration)));
-            intensity = 0.7 + 0.3 * Math.cos(progress * Math.PI + Math.PI); // Smooth wave from 0.7 to 1 to 0.7
-        } else if (distance < 1.0) {
-            // Close to the word - use distance-based intensity
-            intensity = primaryIntensity * 0.8;
-        } else {
-            // Far from word
-            intensity = primaryIntensity * 0.3;
+        if (isPlaying) {
+            animateLyrics();
         }
         
-        // Smooth intensity with neighboring words to handle gaps
-        // Find previous word (skip non-word items)
-        let prevWordIndex = index - 1;
-        while (prevWordIndex >= 0 && words[prevWordIndex].type !== 'word') {
-            prevWordIndex--;
-        }
-        
-        if (prevWordIndex >= 0 && words[prevWordIndex].type === 'word') {
-            const prevWord = words[prevWordIndex];
-            if (time > prevWord.end && time < word.start) {
-                // We're in a gap between words - interpolate
-                const gapProgress = (time - prevWord.end) / (word.start - prevWord.end);
-                const neighborIntensity = 0.5 * (1 - Math.abs(gapProgress - 0.5) * 2);
-                intensity = Math.max(intensity, neighborIntensity);
+        return () => {
+            if (lyricsAnimationRef.current) {
+                cancelAnimationFrame(lyricsAnimationRef.current);
             }
-        }
-        
-        // Visual properties based on intensity
-        const opacity = 0.35 + intensity * 0.65;
-        const scale = 1 + intensity * 0.25;
-        const glow = intensity * 25;
-        
-        // Color calculation with smooth transitions
-        let r, g, b;
-        if (time > word.end + 1.0) {
-            // Past words - gray
-            const age = Math.min(3, time - word.end) / 3;
-            r = g = b = Math.floor(200 - age * 100);
-        } else if (intensity > 0.4) {
-            // Active words - cyan glow
-            const cyanAmount = intensity;
-            r = Math.floor(200 + 55 * (1 - cyanAmount));
-            g = Math.floor(200 + 55 * intensity);
-            b = 255;
-        } else {
-            // Future words - white
-            r = g = b = Math.floor(200 + intensity * 55);
-        }
-        
-        // Add some variance to make it more organic
-        const wobble = Math.sin(time * 3 + index * 0.5) * 0.02 * intensity;
-        
-        return {
-            opacity: opacity,
-            transform: `scale(${scale + wobble})`,
-            color: `rgb(${r}, ${g}, ${b})`,
-            textShadow: intensity > 0.3 ? 
-                `0 0 ${glow}px rgba(0, 255, 255, ${intensity * 0.7}), 2px 2px 4px rgba(0, 0, 0, 0.8)` :
-                '2px 2px 4px rgba(0, 0, 0, 0.6)',
-            transition: 'all 0.12s cubic-bezier(0.4, 0, 0.2, 1)'
         };
-    };
+    }, [isPlaying, transcriptionData]);
 
     useEffect(() => {
         if (isPlaying && canvasRef.current && analyserRef.current) {
@@ -488,8 +472,7 @@ function App() {
                             // Regular word
                             return h('span', {
                                 className: 'word',
-                                key: index,
-                                style: getWordStyle(item, index)
+                                key: index
                             }, item.word);
                         }
                     }) : 'Loading...'
