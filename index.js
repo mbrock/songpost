@@ -102,11 +102,9 @@ function App() {
         if (!audioRef.current || !transcriptionData || !lyricsRef.current) return;
         
         let lastScrollIndex = -1;
+        let animationActive = false;
         
-        const animateLyrics = () => {
-            if (!audioRef.current || !isPlaying) return;
-            
-            const time = audioRef.current.currentTime;
+        const updateLyrics = (time) => {
             const items = transcriptionData.words || [];
             const wordElements = lyricsRef.current.querySelectorAll('.word');
             
@@ -188,18 +186,52 @@ function App() {
                     }
                 }
             }
-            
+        };
+        
+        const animateLyrics = () => {
+            if (!audioRef.current || !animationActive) return;
+            updateLyrics(audioRef.current.currentTime);
             lyricsAnimationRef.current = requestAnimationFrame(animateLyrics);
         };
         
-        if (isPlaying) {
-            animateLyrics();
-        }
+        // Handle seek events
+        const handleSeeked = () => {
+            if (audioRef.current) {
+                lastScrollIndex = -1; // Reset scroll index to force re-scroll
+                updateLyrics(audioRef.current.currentTime);
+            }
+        };
         
-        return () => {
+        // Handle time updates when not playing (for seeking while paused)
+        const handleTimeUpdate = () => {
+            if (!isPlaying && audioRef.current) {
+                updateLyrics(audioRef.current.currentTime);
+            }
+        };
+        
+        // Add event listeners
+        const audio = audioRef.current;
+        audio.addEventListener('seeked', handleSeeked);
+        audio.addEventListener('timeupdate', handleTimeUpdate);
+        
+        // Start or stop animation based on playing state
+        if (isPlaying) {
+            animationActive = true;
+            animateLyrics();
+        } else {
+            animationActive = false;
             if (lyricsAnimationRef.current) {
                 cancelAnimationFrame(lyricsAnimationRef.current);
             }
+        }
+        
+        return () => {
+            animationActive = false;
+            if (lyricsAnimationRef.current) {
+                cancelAnimationFrame(lyricsAnimationRef.current);
+            }
+            audio.removeEventListener('seeked', handleSeeked);
+            audio.removeEventListener('timeupdate', handleTimeUpdate);
         };
     }, [isPlaying, transcriptionData]);
 
