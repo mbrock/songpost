@@ -20,13 +20,14 @@ fetch('./transcription.json')
     });
 
 function App() {
-    const [currentWord, setCurrentWord] = useState('');
+    const [currentWordIndex, setCurrentWordIndex] = useState(-1);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     const [recordingStatus, setRecordingStatus] = useState('');
     const audioRef = useRef(null);
     const canvasRef = useRef(null);
     const visualizerRef = useRef(null);
+    const lyricsRef = useRef(null);
     const mediaRecorderRef = useRef(null);
     const recordedChunksRef = useRef([]);
     const audioContextRef = useRef(null);
@@ -58,15 +59,32 @@ function App() {
             const currentTime = audio.currentTime;
             const words = transcriptionData.words || [];
             
-            // Find current word based on time
-            const word = words.find(w => 
+            // Find current word index based on time
+            const index = words.findIndex(w => 
                 currentTime >= w.start && currentTime < w.end
             );
             
-            if (word) {
-                setCurrentWord(word.word);
-            } else {
-                setCurrentWord('');
+            setCurrentWordIndex(index);
+            
+            // Auto-scroll to keep current word in view
+            if (index >= 0 && lyricsRef.current) {
+                const wordElements = lyricsRef.current.querySelectorAll('.word');
+                if (wordElements[index]) {
+                    const element = wordElements[index];
+                    const container = lyricsRef.current;
+                    const elementRect = element.getBoundingClientRect();
+                    const containerRect = container.getBoundingClientRect();
+                    
+                    // Check if element is out of view
+                    if (elementRect.bottom > containerRect.bottom - 100 || 
+                        elementRect.top < containerRect.top + 100) {
+                        element.scrollIntoView({ 
+                            behavior: 'smooth', 
+                            block: 'center',
+                            inline: 'center'
+                        });
+                    }
+                }
             }
         };
 
@@ -220,8 +238,9 @@ function App() {
         if (!audioRef.current || !visualizerRef.current) return;
         
         try {
-            // Reset audio to start
+            // Reset audio to start and reset word highlighting
             audioRef.current.currentTime = 0;
+            setCurrentWordIndex(-1);
             
             // Start recording
             const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -312,7 +331,18 @@ function App() {
                 width: 1280,
                 height: 720
             }),
-            h('div', { id: 'lyrics-display' }, currentWord)
+            h('div', { 
+                id: 'lyrics-display',
+                ref: lyricsRef
+            }, 
+                transcriptionData && transcriptionData.words ? 
+                    transcriptionData.words.map((word, index) => 
+                        h('span', {
+                            className: `word ${index === currentWordIndex ? 'active' : ''} ${index < currentWordIndex ? 'past' : ''}`,
+                            key: index
+                        }, word.word)
+                    ) : 'Loading...'
+            )
         ]),
         h('div', { className: 'controls' }, [
             h('audio', {
