@@ -1,0 +1,41 @@
+# Song Post - Lyrics Sync Visualizer
+
+A web-based lyrics synchronizer with spectrum visualization and video recording capabilities.
+
+## Features
+
+- Real-time lyrics display synchronized with audio
+- Animated spectrum visualization
+- Client-side video recording using Element Capture API
+- Departure Mono font styling
+- Export as WebM video
+
+## Setup
+
+1. Start the local server:
+```bash
+python3 serve.py
+```
+
+2. Open http://localhost:4321 in Chrome/Edge
+
+## Usage
+
+1. Click Play to start the audio and see synchronized lyrics
+2. Click "Start Recording" to capture the visualization
+3. The browser will ask to share your screen - select "Current Tab"
+4. Click "Stop Recording" when done
+5. Video will auto-download as WebM
+
+## Browser Requirements
+
+- Chrome 104+ or Edge 104+ (for Element Capture API)
+- Requires HTTPS or localhost for screen capture
+
+## Files
+
+- `index.html` - Main HTML structure
+- `index.js` - Preact app with lyrics sync and recording logic
+- `not-my-fault.mp3` - Audio file
+- `transcription.json` - Word-level timing data
+- `serve.py` - Local development server

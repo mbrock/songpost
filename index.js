@@ -1,0 +1,252 @@
+import { h, render, Component } from 'https://esm.sh/preact@10.19.3';
+import { useState, useEffect, useRef } from 'https://esm.sh/preact@10.19.3/hooks';
+
+// Load transcription data
+let transcriptionData = null;
+
+fetch('./transcription.json')
+    .then(res => res.json())
+    .then(data => {
+        transcriptionData = data;
+        // Fix timing issues
+        const words = data.words || [];
+        for (let i = 0; i < words.length; i++) {
+            if (i < words.length - 1 && words[i].end === words[i].start) {
+                words[i].end = words[i + 1].start;
+            } else if (words[i].end === words[i].start) {
+                words[i].end = words[i].start + 0.3;
+            }
+        }
+    });
+
+function App() {
+    const [currentWord, setCurrentWord] = useState('');
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordingStatus, setRecordingStatus] = useState('');
+    const audioRef = useRef(null);
+    const canvasRef = useRef(null);
+    const visualizerRef = useRef(null);
+    const mediaRecorderRef = useRef(null);
+    const recordedChunksRef = useRef([]);
+    const audioContextRef = useRef(null);
+    const analyserRef = useRef(null);
+    const animationRef = useRef(null);
+
+    useEffect(() => {
+        // Set up audio context and analyser for spectrum visualization
+        if (audioRef.current && !audioContextRef.current) {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const analyser = audioContext.createAnalyser();
+            analyser.fftSize = 256;
+            
+            const source = audioContext.createMediaElementSource(audioRef.current);
+            source.connect(analyser);
+            analyser.connect(audioContext.destination);
+            
+            audioContextRef.current = audioContext;
+            analyserRef.current = analyser;
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!audioRef.current || !transcriptionData) return;
+
+        const audio = audioRef.current;
+        
+        const handleTimeUpdate = () => {
+            const currentTime = audio.currentTime;
+            const words = transcriptionData.words || [];
+            
+            // Find current word based on time
+            const word = words.find(w => 
+                currentTime >= w.start && currentTime < w.end
+            );
+            
+            if (word) {
+                setCurrentWord(word.word);
+            } else {
+                setCurrentWord('');
+            }
+        };
+
+        audio.addEventListener('timeupdate', handleTimeUpdate);
+        return () => audio.removeEventListener('timeupdate', handleTimeUpdate);
+    }, [transcriptionData]);
+
+    useEffect(() => {
+        if (isPlaying && canvasRef.current && analyserRef.current) {
+            drawSpectrum();
+        } else if (animationRef.current) {
+            cancelAnimationFrame(animationRef.current);
+        }
+    }, [isPlaying]);
+
+    const drawSpectrum = () => {
+        if (!canvasRef.current || !analyserRef.current) return;
+
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        const analyser = analyserRef.current;
+        
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        
+        const draw = () => {
+            animationRef.current = requestAnimationFrame(draw);
+            
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Create gradient background
+            const gradient = ctx.createLinearGradient(0, canvas.height, 0, 0);
+            gradient.addColorStop(0, 'rgb(0, 0, 0)');
+            gradient.addColorStop(0.5, 'rgb(0, 0, 50)');
+            gradient.addColorStop(1, 'rgb(0, 0, 100)');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw spectrum bars
+            const barWidth = (canvas.width / bufferLength) * 2.5;
+            let x = 0;
+            
+            for (let i = 0; i < bufferLength; i++) {
+                const barHeight = (dataArray[i] / 255) * canvas.height * 0.7;
+                
+                // Color based on frequency and intensity
+                const hue = (i / bufferLength) * 360;
+                const saturation = 100;
+                const lightness = 50 + (dataArray[i] / 255) * 30;
+                
+                ctx.fillStyle = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+                ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                
+                x += barWidth + 1;
+            }
+        };
+        
+        draw();
+    };
+
+    const handlePlayPause = () => {
+        if (!audioRef.current) return;
+        
+        if (isPlaying) {
+            audioRef.current.pause();
+        } else {
+            if (audioContextRef.current?.state === 'suspended') {
+                audioContextRef.current.resume();
+            }
+            audioRef.current.play();
+        }
+        setIsPlaying(!isPlaying);
+    };
+
+    const startRecording = async () => {
+        if (!visualizerRef.current) return;
+
+        try {
+            // Request display-capture with restrictOwnAudio for Element Capture
+            const stream = await navigator.mediaDevices.getDisplayMedia({
+                video: {
+                    displaySurface: 'browser',
+                },
+                audio: true,
+                preferCurrentTab: true,
+            });
+
+            // Use Region Capture API if available to capture just the visualizer element
+            if (stream.getVideoTracks()[0].cropTo) {
+                const cropTarget = await CropTarget.fromElement(visualizerRef.current);
+                await stream.getVideoTracks()[0].cropTo(cropTarget);
+            }
+
+            const mediaRecorder = new MediaRecorder(stream, {
+                mimeType: 'video/webm;codecs=vp9,opus'
+            });
+
+            mediaRecorderRef.current = mediaRecorder;
+            recordedChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    recordedChunksRef.current.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunksRef.current, {
+                    type: 'video/webm'
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'not-my-fault-lyrics.webm';
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                // Stop all tracks
+                stream.getTracks().forEach(track => track.stop());
+                setRecordingStatus('Recording saved!');
+                setTimeout(() => setRecordingStatus(''), 3000);
+            };
+
+            mediaRecorder.start();
+            setIsRecording(true);
+            setRecordingStatus('Recording...');
+
+            // Auto-play the audio when recording starts
+            if (!isPlaying) {
+                audioRef.current.currentTime = 0;
+                handlePlayPause();
+            }
+        } catch (err) {
+            console.error('Error starting recording:', err);
+            setRecordingStatus('Error: ' + err.message);
+        }
+    };
+
+    const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            setIsRecording(false);
+            if (isPlaying) {
+                handlePlayPause();
+            }
+        }
+    };
+
+    return h('div', null, [
+        h('div', { 
+            id: 'visualizer', 
+            ref: visualizerRef,
+            className: isRecording ? 'recording' : ''
+        }, [
+            h('canvas', {
+                ref: canvasRef,
+                id: 'spectrum-canvas',
+                width: 1280,
+                height: 720
+            }),
+            h('div', { id: 'lyrics-display' }, currentWord)
+        ]),
+        h('div', { className: 'controls' }, [
+            h('audio', {
+                ref: audioRef,
+                src: './not-my-fault.mp3',
+                controls: true
+            }),
+            h('button', { 
+                onClick: handlePlayPause 
+            }, isPlaying ? 'Pause' : 'Play'),
+            h('button', { 
+                onClick: isRecording ? stopRecording : startRecording,
+                disabled: !transcriptionData
+            }, isRecording ? 'Stop Recording' : 'Start Recording'),
+            h('span', { id: 'status' }, recordingStatus)
+        ])
+    ]);
+}
+
+// Render the app
+render(h(App), document.getElementById('app'));
