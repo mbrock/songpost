@@ -81,10 +81,32 @@ function renderLyrics() {
       word.dataset.start = item.start;
       word.dataset.index = i;
       
-      word.addEventListener('click', () => {
+      word.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        // Stop current animation to prevent conflicts
+        if (state.lyricsAnimationId) {
+          cancelAnimationFrame(state.lyricsAnimationId);
+          state.lyricsAnimationId = null;
+        }
+        
+        // Set seeking flag before changing time
         state.isSeeking = true;
-        els.audio.currentTime = item.start;
-        setTimeout(() => state.isSeeking = false, 100);
+        
+        // Perform the seek
+        els.audio.currentTime = parseFloat(item.start);
+        
+        // Force immediate update
+        animateLyrics();
+        
+        // Clear seeking flag and restart animation if playing
+        setTimeout(() => {
+          state.isSeeking = false;
+          if (state.isPlaying && !state.lyricsAnimationId) {
+            animateLyrics();
+          }
+        }, 200);
       });
       
       els.lyrics.appendChild(word);
@@ -94,7 +116,7 @@ function renderLyrics() {
 
 // Smooth lyrics animation
 function animateLyrics() {
-  if (!els.audio || !state.transcription) return;
+  if (!els.audio || !state.transcription || state.isSeeking) return;
   
   const time = els.audio.currentTime;
   const words = els.lyrics.querySelectorAll('.word');
@@ -368,8 +390,45 @@ document.addEventListener('DOMContentLoaded', async () => {
   
   els.audio.addEventListener('seeked', () => {
     state.lastScrollIndex = -1;
-    if (!state.isPlaying) animateLyrics();
-    setTimeout(() => state.isSeeking = false, 50);
+    
+    // Update display immediately after seek
+    const time = els.audio.currentTime;
+    const words = els.lyrics.querySelectorAll('.word');
+    const items = state.transcription.words;
+    
+    // Force update all word styles
+    let wordIndex = 0;
+    items.forEach((item, i) => {
+      if (item.type !== 'word') return;
+      const element = words[wordIndex++];
+      if (!element) return;
+      
+      const distance = (time - item.center) / (item.duration + 0.5);
+      const intensity = Math.exp(-distance * distance * 2);
+      const pastFade = time > item.end ? Math.exp(-(time - item.end) * 0.5) : 1;
+      const final = intensity * pastFade;
+      
+      element.style.opacity = 0.3 + final * 0.7;
+      const glow = final * 30;
+      const cyan = final;
+      const gray = 1 - pastFade;
+      
+      const r = Math.floor(180 + 75 * (1 - cyan) * (1 - gray * 0.5));
+      const g = Math.floor(180 + 75 * (1 - gray * 0.5));
+      const b = Math.floor(180 + 75 * (1 - gray * 0.5) + cyan * 75);
+      
+      element.style.color = `rgb(${r}, ${g}, ${b})`;
+      element.style.textShadow = `0 0 ${glow}px rgba(0, 255, 255, ${final * 0.6}), 2px 2px 4px rgba(0, 0, 0, ${0.5 + final * 0.3})`;
+    });
+    
+    // Clear seeking flag
+    setTimeout(() => {
+      state.isSeeking = false;
+      // Restart animation if playing
+      if (state.isPlaying && !state.lyricsAnimationId) {
+        animateLyrics();
+      }
+    }, 100);
   });
   
   els.audio.addEventListener('timeupdate', () => {
