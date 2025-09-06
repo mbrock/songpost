@@ -7,26 +7,61 @@ let transcriptionData = null;
 fetch('./transcription.json')
     .then(res => res.json())
     .then(data => {
-        transcriptionData = data;
         const words = data.words || [];
+        const processedWords = [];
         
-        // Preprocess timing data for smooth interpolation
+        // Preprocess timing data and detect pauses
         for (let i = 0; i < words.length; i++) {
+            const word = { ...words[i] };
+            
             // Fix zero-duration words
-            if (words[i].end <= words[i].start) {
+            if (word.end <= word.start) {
                 if (i < words.length - 1) {
                     // Use gap to next word or 0.3 seconds
-                    const gap = words[i + 1].start - words[i].start;
-                    words[i].end = words[i].start + Math.min(gap * 0.8, 0.3);
+                    const gap = words[i + 1].start - word.start;
+                    word.end = word.start + Math.min(gap * 0.8, 0.3);
                 } else {
-                    words[i].end = words[i].start + 0.3;
+                    word.end = word.start + 0.3;
                 }
             }
             
             // Add interpolation helpers
-            words[i].duration = words[i].end - words[i].start;
-            words[i].center = (words[i].start + words[i].end) / 2;
+            word.duration = word.end - word.start;
+            word.center = (word.start + word.end) / 2;
+            word.type = 'word';
+            
+            // Check for pause before this word
+            if (i > 0) {
+                const prevWord = words[i - 1];
+                const gapDuration = word.start - prevWord.end;
+                
+                // Insert spacers for different pause lengths
+                if (gapDuration > 2.0) {
+                    // Long pause - insert line break
+                    processedWords.push({
+                        type: 'break',
+                        start: prevWord.end,
+                        end: word.start,
+                        duration: gapDuration
+                    });
+                } else if (gapDuration > 0.8) {
+                    // Medium pause - insert double space
+                    processedWords.push({
+                        type: 'pause',
+                        start: prevWord.end,
+                        end: word.start,
+                        duration: gapDuration
+                    });
+                }
+            }
+            
+            processedWords.push(word);
         }
+        
+        transcriptionData = {
+            ...data,
+            words: processedWords
+        };
     });
 
 function App() {
@@ -70,13 +105,16 @@ function App() {
             setCurrentTime(time);
             
             // Auto-scroll to keep current words in view
-            const words = transcriptionData.words || [];
-            const currentIndex = words.findIndex(w => time >= w.start && time < w.end);
+            const items = transcriptionData.words || [];
+            const currentIndex = items.findIndex(item => 
+                item.type === 'word' && time >= item.start && time < item.end
+            );
             
             if (currentIndex >= 0 && lyricsRef.current) {
-                const wordElements = lyricsRef.current.querySelectorAll('.word');
-                if (wordElements[currentIndex]) {
-                    const element = wordElements[currentIndex];
+                // Get all children including breaks and pauses
+                const allElements = lyricsRef.current.children;
+                if (allElements[currentIndex]) {
+                    const element = allElements[currentIndex];
                     const container = lyricsRef.current;
                     const elementRect = element.getBoundingClientRect();
                     const containerRect = container.getBoundingClientRect();
@@ -99,7 +137,11 @@ function App() {
     }, [transcriptionData]);
     
     // Calculate smooth highlighting for each word
-    const getWordStyle = (word, index) => {
+    const getWordStyle = (item, index) => {
+        // Skip styling for non-word items
+        if (item.type !== 'word') return {};
+        
+        const word = item;
         const time = currentTime;
         const words = transcriptionData?.words || [];
         
@@ -125,11 +167,20 @@ function App() {
         }
         
         // Smooth intensity with neighboring words to handle gaps
-        if (index > 0 && time > words[index - 1].end && time < word.start) {
-            // We're in a gap between words - interpolate
-            const gapProgress = (time - words[index - 1].end) / (word.start - words[index - 1].end);
-            const neighborIntensity = 0.5 * (1 - Math.abs(gapProgress - 0.5) * 2);
-            intensity = Math.max(intensity, neighborIntensity);
+        // Find previous word (skip non-word items)
+        let prevWordIndex = index - 1;
+        while (prevWordIndex >= 0 && words[prevWordIndex].type !== 'word') {
+            prevWordIndex--;
+        }
+        
+        if (prevWordIndex >= 0 && words[prevWordIndex].type === 'word') {
+            const prevWord = words[prevWordIndex];
+            if (time > prevWord.end && time < word.start) {
+                // We're in a gap between words - interpolate
+                const gapProgress = (time - prevWord.end) / (word.start - prevWord.end);
+                const neighborIntensity = 0.5 * (1 - Math.abs(gapProgress - 0.5) * 2);
+                intensity = Math.max(intensity, neighborIntensity);
+            }
         }
         
         // Visual properties based on intensity
@@ -412,13 +463,36 @@ function App() {
                 ref: lyricsRef
             }, 
                 transcriptionData && transcriptionData.words ? 
-                    transcriptionData.words.map((word, index) => 
-                        h('span', {
-                            className: 'word',
-                            key: index,
-                            style: getWordStyle(word, index)
-                        }, word.word)
-                    ) : 'Loading...'
+                    transcriptionData.words.map((item, index) => {
+                        if (item.type === 'break') {
+                            // Line break for long pauses
+                            return h('div', { 
+                                key: `break-${index}`,
+                                style: { 
+                                    width: '100%', 
+                                    height: '30px',
+                                    display: 'block'
+                                }
+                            });
+                        } else if (item.type === 'pause') {
+                            // Visual spacer for medium pauses
+                            return h('span', {
+                                key: `pause-${index}`,
+                                style: {
+                                    display: 'inline-block',
+                                    width: '40px',
+                                    opacity: 0.3
+                                }
+                            }, '•');
+                        } else {
+                            // Regular word
+                            return h('span', {
+                                className: 'word',
+                                key: index,
+                                style: getWordStyle(item, index)
+                            }, item.word);
+                        }
+                    }) : 'Loading...'
             )
         ]),
         h('div', { className: 'controls' }, [
