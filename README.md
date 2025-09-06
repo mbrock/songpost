@@ -14,6 +14,10 @@ A web-based lyrics synchronizer with spectrum visualization and video recording 
 
 1. Start the local server:
 ```bash
+# Using Bun (recommended)
+bun serve.js
+
+# Or using Python
 python3 serve.py
 ```
 
@@ -34,8 +38,9 @@ python3 serve.py
 
 ## Files
 
-- `index.html` - Main HTML structure
-- `index.js` - Preact app with lyrics sync and recording logic
+- `index2.html` / `index2.js` - Pure vanilla JS version (no dependencies)
+- `index.html` / `index.js` - Preact version
 - `not-my-fault.mp3` - Audio file
 - `transcription.json` - Word-level timing data
-- `serve.py` - Local development server
+- `serve.js` - Bun server
+- `serve.py` - Python server (alternative)
