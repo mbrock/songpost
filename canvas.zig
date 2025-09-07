@@ -15,140 +15,147 @@ pub const Color = struct {
 
 // Canvas struct wrapping all canvas operations
 pub const Canvas = struct {
-    // Basic drawing
-    extern fn canvas_fillRect(x: f32, y: f32, w: f32, h: f32) void;
-    extern fn canvas_clearRect(x: f32, y: f32, w: f32, h: f32) void;
-    extern fn canvas_setFillStyle(r: u8, g: u8, b: u8, a: f32) void;
+    ref: i32,
+
+    // Basic drawing - all extern functions now take canvas ref as first param
+    extern fn canvas_fillRect(ref: i32, x: f32, y: f32, w: f32, h: f32) void;
+    extern fn canvas_clearRect(ref: i32, x: f32, y: f32, w: f32, h: f32) void;
+    extern fn canvas_setFillStyle(ref: i32, r: u8, g: u8, b: u8, a: f32) void;
 
     // Transformations
-    extern fn canvas_save() void;
-    extern fn canvas_restore() void;
-    extern fn canvas_translate(x: f32, y: f32) void;
-    extern fn canvas_scale(x: f32, y: f32) void;
+    extern fn canvas_save(ref: i32) void;
+    extern fn canvas_restore(ref: i32) void;
+    extern fn canvas_translate(ref: i32, x: f32, y: f32) void;
+    extern fn canvas_scale(ref: i32, x: f32, y: f32) void;
 
     // Path operations
-    extern fn canvas_beginPath() void;
-    extern fn canvas_moveTo(x: f32, y: f32) void;
-    extern fn canvas_lineTo(x: f32, y: f32) void;
-    extern fn canvas_arcTo(x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) void;
-    extern fn canvas_bezierCurveTo(cp1x: f32, cp1y: f32, cp2x: f32, cp2y: f32, x: f32, y: f32) void;
-    extern fn canvas_closePath() void;
-    extern fn canvas_fill() void;
-    extern fn canvas_stroke() void;
+    extern fn canvas_beginPath(ref: i32) void;
+    extern fn canvas_moveTo(ref: i32, x: f32, y: f32) void;
+    extern fn canvas_lineTo(ref: i32, x: f32, y: f32) void;
+    extern fn canvas_arcTo(ref: i32, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) void;
+    extern fn canvas_bezierCurveTo(ref: i32, cp1x: f32, cp1y: f32, cp2x: f32, cp2y: f32, x: f32, y: f32) void;
+    extern fn canvas_closePath(ref: i32) void;
+    extern fn canvas_fill(ref: i32) void;
+    extern fn canvas_stroke(ref: i32) void;
 
     // Gradient operations
-    extern fn canvas_createLinearGradient(x0: f32, y0: f32, x1: f32, y1: f32) void;
-    extern fn canvas_addColorStop(position: f32, r: u8, g: u8, b: u8, a: f32) void;
-    extern fn canvas_setFillGradient() void;
-    extern fn canvas_setStrokeGradient() void;
-    extern fn canvas_setLineWidth(width: f32) void;
+    extern fn canvas_createLinearGradient(ref: i32, x0: f32, y0: f32, x1: f32, y1: f32) void;
+    extern fn canvas_addColorStop(ref: i32, position: f32, r: u8, g: u8, b: u8, a: f32) void;
+    extern fn canvas_setFillGradient(ref: i32) void;
+    extern fn canvas_setStrokeGradient(ref: i32) void;
+    extern fn canvas_setLineWidth(ref: i32, width: f32) void;
 
-    // Public methods wrapping the externs
-    pub fn fillRect(x: f32, y: f32, w: f32, h: f32) void {
-        canvas_fillRect(x, y, w, h);
+    // Initialize a canvas with a reference index
+    pub fn init(ref: i32) Canvas {
+        return Canvas{ .ref = ref };
     }
 
-    pub fn clearRect(x: f32, y: f32, w: f32, h: f32) void {
-        canvas_clearRect(x, y, w, h);
+    // Public methods wrapping the externs - now with self param
+    pub fn fillRect(self: Canvas, x: f32, y: f32, w: f32, h: f32) void {
+        canvas_fillRect(self.ref, x, y, w, h);
     }
 
-    pub fn setFillStyle(r: u8, g: u8, b: u8, a: f32) void {
-        canvas_setFillStyle(r, g, b, a);
+    pub fn clearRect(self: Canvas, x: f32, y: f32, w: f32, h: f32) void {
+        canvas_clearRect(self.ref, x, y, w, h);
     }
 
-    pub fn setFillColor(color: Color) void {
-        canvas_setFillStyle(color.r, color.g, color.b, color.a);
+    pub fn setFillStyle(self: Canvas, r: u8, g: u8, b: u8, a: f32) void {
+        canvas_setFillStyle(self.ref, r, g, b, a);
     }
 
-    pub fn save() void {
-        canvas_save();
+    pub fn setFillColor(self: Canvas, color: Color) void {
+        canvas_setFillStyle(self.ref, color.r, color.g, color.b, color.a);
     }
 
-    pub fn restore() void {
-        canvas_restore();
+    pub fn save(self: Canvas) void {
+        canvas_save(self.ref);
     }
 
-    pub fn translate(x: f32, y: f32) void {
-        canvas_translate(x, y);
+    pub fn restore(self: Canvas) void {
+        canvas_restore(self.ref);
     }
 
-    pub fn scale(x: f32, y: f32) void {
-        canvas_scale(x, y);
+    pub fn translate(self: Canvas, x: f32, y: f32) void {
+        canvas_translate(self.ref, x, y);
     }
 
-    pub fn beginPath() void {
-        canvas_beginPath();
+    pub fn scale(self: Canvas, x: f32, y: f32) void {
+        canvas_scale(self.ref, x, y);
     }
 
-    pub fn moveTo(x: f32, y: f32) void {
-        canvas_moveTo(x, y);
+    pub fn beginPath(self: Canvas) void {
+        canvas_beginPath(self.ref);
     }
 
-    pub fn moveToPoint(p: Point) void {
-        canvas_moveTo(p.x, p.y);
+    pub fn moveTo(self: Canvas, x: f32, y: f32) void {
+        canvas_moveTo(self.ref, x, y);
     }
 
-    pub fn lineTo(x: f32, y: f32) void {
-        canvas_lineTo(x, y);
+    pub fn moveToPoint(self: Canvas, p: Point) void {
+        canvas_moveTo(self.ref, p.x, p.y);
     }
 
-    pub fn lineToPoint(p: Point) void {
-        canvas_lineTo(p.x, p.y);
+    pub fn lineTo(self: Canvas, x: f32, y: f32) void {
+        canvas_lineTo(self.ref, x, y);
     }
 
-    pub fn arcTo(x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) void {
-        canvas_arcTo(x1, y1, x2, y2, radius);
+    pub fn lineToPoint(self: Canvas, p: Point) void {
+        canvas_lineTo(self.ref, p.x, p.y);
     }
 
-    pub fn bezierCurveTo(cp1x: f32, cp1y: f32, cp2x: f32, cp2y: f32, x: f32, y: f32) void {
-        canvas_bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y);
+    pub fn arcTo(self: Canvas, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) void {
+        canvas_arcTo(self.ref, x1, y1, x2, y2, radius);
     }
 
-    pub fn closePath() void {
-        canvas_closePath();
+    pub fn bezierCurveTo(self: Canvas, cp1x: f32, cp1y: f32, cp2x: f32, cp2y: f32, x: f32, y: f32) void {
+        canvas_bezierCurveTo(self.ref, cp1x, cp1y, cp2x, cp2y, x, y);
     }
 
-    pub fn fill() void {
-        canvas_fill();
+    pub fn closePath(self: Canvas) void {
+        canvas_closePath(self.ref);
     }
 
-    pub fn stroke() void {
-        canvas_stroke();
+    pub fn fill(self: Canvas) void {
+        canvas_fill(self.ref);
     }
 
-    pub fn createLinearGradient(x0: f32, y0: f32, x1: f32, y1: f32) void {
-        canvas_createLinearGradient(x0, y0, x1, y1);
+    pub fn stroke(self: Canvas) void {
+        canvas_stroke(self.ref);
     }
 
-    pub fn addColorStop(position: f32, r: u8, g: u8, b: u8, a: f32) void {
-        canvas_addColorStop(position, r, g, b, a);
+    pub fn createLinearGradient(self: Canvas, x0: f32, y0: f32, x1: f32, y1: f32) void {
+        canvas_createLinearGradient(self.ref, x0, y0, x1, y1);
     }
 
-    pub fn addColorStopColor(position: f32, color: Color) void {
-        canvas_addColorStop(position, color.r, color.g, color.b, color.a);
+    pub fn addColorStop(self: Canvas, position: f32, r: u8, g: u8, b: u8, a: f32) void {
+        canvas_addColorStop(self.ref, position, r, g, b, a);
     }
 
-    pub fn setFillGradient() void {
-        canvas_setFillGradient();
+    pub fn addColorStopColor(self: Canvas, position: f32, color: Color) void {
+        canvas_addColorStop(self.ref, position, color.r, color.g, color.b, color.a);
     }
 
-    pub fn setStrokeGradient() void {
-        canvas_setStrokeGradient();
+    pub fn setFillGradient(self: Canvas) void {
+        canvas_setFillGradient(self.ref);
     }
 
-    pub fn setLineWidth(width: f32) void {
-        canvas_setLineWidth(width);
+    pub fn setStrokeGradient(self: Canvas) void {
+        canvas_setStrokeGradient(self.ref);
+    }
+
+    pub fn setLineWidth(self: Canvas, width: f32) void {
+        canvas_setLineWidth(self.ref, width);
     }
 
     // Helper function to draw a path from points
-    pub fn drawPath(points: []const Point) void {
+    pub fn drawPath(self: Canvas, points: []const Point) void {
         if (points.len == 0) return;
 
-        beginPath();
-        moveToPoint(points[0]);
+        self.beginPath();
+        self.moveToPoint(points[0]);
 
         for (points[1..]) |point| {
-            lineToPoint(point);
+            self.lineToPoint(point);
         }
     }
 };

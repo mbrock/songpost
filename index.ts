@@ -1,6 +1,6 @@
 import transcriptionText from "./transcription-simple.txt"
 import audioFile from "./not-my-fault.mp3"
-import { getSpectrumWasm } from "./spectrum-wasm"
+import { initSpectrumWasm } from "./spectrum-wasm"
 
 function waitForContentLoad(): Promise<void> {
   return new Promise((resolve) => {
@@ -50,8 +50,10 @@ source.connect(analyser)
 analyser.connect(audioContext.destination)
 
 // Create the arc-based spectrum visualizer
-const spectrumVisualizer = await getSpectrumWasm()
-await spectrumVisualizer.initialize(canvas, analyser)
+const { wasm: spectrumVisualizer, canvasRef } = await initSpectrumWasm(
+  canvas,
+  analyser,
+)
 
 // Animation loop for spectrum
 let isAnimating = false
@@ -164,7 +166,7 @@ async function animate(): Promise<void> {
     await nextEventFrom(audio, "playing")
     while (!audio.paused && !audio.ended) {
       await nextAnimationFrame()
-      spectrumVisualizer.draw(analyser)
+      spectrumVisualizer.draw(analyser, canvasRef)
       animateLyrics(audio.currentTime)
     }
   }

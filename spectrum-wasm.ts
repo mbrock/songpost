@@ -2,16 +2,19 @@ import spectrumBytecode from "./zig-out/bin/spectrum.wasm.base64"
 
 export class SpectrumWasm {
   private instance: WebAssembly.Instance | null = null
-  private ctx: CanvasRenderingContext2D | null = null
-  private dataArray: Uint8Array | null = null
+  private canvases: (CanvasRenderingContext2D | null)[] = []
+  private gradients: (CanvasGradient | null)[] = []
+  private dataArray: Uint8Array<ArrayBuffer> | null = null
 
   async initialize(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
-    this.ctx = canvas.getContext("2d")!
+    const ctx = canvas.getContext("2d")!
 
-    // Track current gradient
-    let currentGradient: CanvasGradient | null = null
+    // Add this canvas to our array and get its index
+    const canvasRef = this.canvases.length
+    this.canvases.push(ctx)
+    this.gradients.push(null)
 
-    // Create imports for canvas functions
+    // Create imports for canvas functions - all now take ref as first param
     const imports = {
       wasi_snapshot_preview1: {
         clock_time_get: (
@@ -37,47 +40,78 @@ export class SpectrumWasm {
         random_get: () => 0,
       },
       env: {
-        canvas_fillRect: (x: number, y: number, w: number, h: number) => {
-          this.ctx!.fillRect(x, y, w, h)
+        canvas_fillRect: (
+          ref: number,
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+        ) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.fillRect(x, y, w, h)
         },
-        canvas_clearRect: (x: number, y: number, w: number, h: number) => {
-          this.ctx!.clearRect(x, y, w, h)
+        canvas_clearRect: (
+          ref: number,
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+        ) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.clearRect(x, y, w, h)
         },
-        canvas_setFillStyle: (r: number, g: number, b: number, a: number) => {
-          this.ctx!.fillStyle = `rgba(${r}, ${g}, ${b}, ${a})`
+        canvas_setFillStyle: (
+          ref: number,
+          r: number,
+          g: number,
+          b: number,
+          a: number,
+        ) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a})`
         },
-        canvas_save: () => {
-          this.ctx!.save()
+        canvas_save: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.save()
         },
-        canvas_restore: () => {
-          this.ctx!.restore()
+        canvas_restore: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.restore()
         },
-        canvas_translate: (x: number, y: number) => {
-          this.ctx!.translate(x, y)
+        canvas_translate: (ref: number, x: number, y: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.translate(x, y)
         },
-        canvas_scale: (x: number, y: number) => {
-          this.ctx!.scale(x, y)
+        canvas_scale: (ref: number, x: number, y: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.scale(x, y)
         },
         // Path functions
-        canvas_beginPath: () => {
-          this.ctx!.beginPath()
+        canvas_beginPath: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.beginPath()
         },
-        canvas_moveTo: (x: number, y: number) => {
-          this.ctx!.moveTo(x, y)
+        canvas_moveTo: (ref: number, x: number, y: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.moveTo(x, y)
         },
-        canvas_lineTo: (x: number, y: number) => {
-          this.ctx!.lineTo(x, y)
+        canvas_lineTo: (ref: number, x: number, y: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.lineTo(x, y)
         },
         canvas_arcTo: (
+          ref: number,
           x1: number,
           y1: number,
           x2: number,
           y2: number,
           radius: number,
         ) => {
-          this.ctx!.arcTo(x1, y1, x2, y2, radius)
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.arcTo(x1, y1, x2, y2, radius)
         },
         canvas_bezierCurveTo: (
+          ref: number,
           cp1x: number,
           cp1y: number,
           cp2x: number,
@@ -85,52 +119,64 @@ export class SpectrumWasm {
           x: number,
           y: number,
         ) => {
-          this.ctx!.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y)
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y)
         },
-        canvas_closePath: () => {
-          this.ctx!.closePath()
+        canvas_closePath: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.closePath()
         },
-        canvas_fill: () => {
-          this.ctx!.fill()
+        canvas_fill: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.fill()
         },
-        canvas_stroke: () => {
-          this.ctx!.stroke()
+        canvas_stroke: (ref: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.stroke()
         },
         // Gradient functions
         canvas_createLinearGradient: (
+          ref: number,
           x0: number,
           y0: number,
           x1: number,
           y1: number,
         ) => {
-          currentGradient = this.ctx!.createLinearGradient(x0, y0, x1, y1)
+          const ctx = this.canvases[ref]
+          if (ctx) {
+            this.gradients[ref] = ctx.createLinearGradient(x0, y0, x1, y1)
+          }
         },
         canvas_addColorStop: (
+          ref: number,
           position: number,
           r: number,
           g: number,
           b: number,
           a: number,
         ) => {
-          if (currentGradient) {
-            currentGradient.addColorStop(
-              position,
-              `rgba(${r}, ${g}, ${b}, ${a})`,
-            )
+          const gradient = this.gradients[ref]
+          if (gradient) {
+            gradient.addColorStop(position, `rgba(${r}, ${g}, ${b}, ${a})`)
           }
         },
-        canvas_setFillGradient: () => {
-          if (currentGradient) {
-            this.ctx!.fillStyle = currentGradient
+        canvas_setFillGradient: (ref: number) => {
+          const ctx = this.canvases[ref]
+          const gradient = this.gradients[ref]
+          if (ctx && gradient) {
+            ctx.fillStyle = gradient
           }
         },
-        canvas_setStrokeGradient: () => {
-          if (currentGradient) {
-            this.ctx!.strokeStyle = currentGradient
+        canvas_setStrokeGradient: (ref: number) => {
+          const ctx = this.canvases[ref]
+          const gradient = this.gradients[ref]
+          if (ctx && gradient) {
+            ctx.strokeStyle = gradient
           }
         },
-        canvas_setLineWidth: (width: number) => {
-          this.ctx!.lineWidth = width
+        canvas_setLineWidth: (ref: number, width: number) => {
+          const ctx = this.canvases[ref]
+          if (ctx) ctx.lineWidth = width
         },
       },
     }
@@ -154,15 +200,24 @@ export class SpectrumWasm {
 
     console.log("WASM exports:", Object.keys(this.instance.exports))
 
+    // Initialize with canvas ref
+    const initFn = this.instance.exports.spectrum_init as Function | undefined
+    if (initFn) {
+      initFn(canvasRef)
+    }
+
     // Set canvas size in WASM
     const setSize = this.instance.exports.spectrum_set_canvas_size as Function
     setSize(canvas.width, canvas.height)
 
     // Allocate array for frequency data
     this.dataArray = new Uint8Array(analyser.frequencyBinCount)
+
+    // Store canvas ref for later use
+    return canvasRef
   }
 
-  draw(analyser: AnalyserNode) {
+  draw(analyser: AnalyserNode, canvasRef: number = 0) {
     if (!this.instance || !this.dataArray) return
 
     // Get frequency data
@@ -193,9 +248,9 @@ export class SpectrumWasm {
     )
     wasmArray.set(this.dataArray)
 
-    // Call the arc draw function
+    // Call the arc draw function with canvas ref
     const drawArc = this.instance.exports.spectrum_draw_arc as Function
-    drawArc(dataPtr, this.dataArray.length)
+    drawArc(canvasRef, dataPtr, this.dataArray.length)
   }
 
   resize(width: number, height: number) {
@@ -204,14 +259,50 @@ export class SpectrumWasm {
     const setSize = this.instance.exports.spectrum_set_canvas_size as Function
     setSize(width, height)
   }
+
+  // Add a new canvas and return its reference
+  addCanvas(canvas: HTMLCanvasElement): number {
+    const ctx = canvas.getContext("2d")!
+    const ref = this.canvases.length
+    this.canvases.push(ctx)
+    this.gradients.push(null)
+    return ref
+  }
+
+  // Remove a canvas by reference
+  removeCanvas(ref: number) {
+    if (ref >= 0 && ref < this.canvases.length) {
+      this.canvases[ref] = null
+      this.gradients[ref] = null
+    }
+  }
 }
 
-// Singleton for easy usage
+// Singleton for easy usage - but now tracks canvas refs
 let instance: SpectrumWasm | null = null
+let defaultCanvasRef: number = 0
 
-export async function getSpectrumWasm(): Promise<SpectrumWasm> {
+export async function getSpectrumWasm(): Promise<{
+  wasm: SpectrumWasm
+  canvasRef: number
+}> {
   if (!instance) {
     instance = new SpectrumWasm()
   }
-  return instance
+  return { wasm: instance, canvasRef: defaultCanvasRef }
+}
+
+// Initialize with a canvas and return both the instance and canvas ref
+export async function initSpectrumWasm(
+  canvas: HTMLCanvasElement,
+  analyser: AnalyserNode,
+): Promise<{ wasm: SpectrumWasm; canvasRef: number }> {
+  if (!instance) {
+    instance = new SpectrumWasm()
+  }
+  const canvasRef = await instance.initialize(canvas, analyser)
+  if (defaultCanvasRef === 0) {
+    defaultCanvasRef = canvasRef
+  }
+  return { wasm: instance, canvasRef }
 }

@@ -23,10 +23,9 @@ var color_hue_shift: f32 = 0;
 const Canvas = canvas.Canvas;
 const Point = canvas.Point;
 
-export fn spectrum_init() void {
+export fn spectrum_init(canvas_ref: i32) void {
     timer = std.time.Timer.start() catch null;
-    Canvas.setFillStyle(255, 0, 0, 1.0);
-    Canvas.fillRect(10, 10, 100, 100);
+    _ = canvas_ref; // Suppress unused variable warning
 }
 
 export fn spectrum_test() i32 {
@@ -38,8 +37,8 @@ export fn spectrum_set_canvas_size(width: f32, height: f32) void {
     canvas_height = height;
 }
 
-fn createRainbowGradient(x0: f32, y0: f32, x1: f32, y1: f32, opacity: f32) void {
-    Canvas.createLinearGradient(x0, y0, x1, y1);
+fn createRainbowGradient(c: Canvas, x0: f32, y0: f32, x1: f32, y1: f32, opacity: f32) void {
+    c.createLinearGradient(x0, y0, x1, y1);
 
     // Get elapsed time in seconds using std.time.Timer
     var time: f32 = 0;
@@ -58,15 +57,15 @@ fn createRainbowGradient(x0: f32, y0: f32, x1: f32, y1: f32, opacity: f32) void 
         const alpha = opacity * (1.0 - position * 0.3);
 
         const rgb = canvas.hslToRgb(stop_hue, 0.8, lightness);
-        Canvas.addColorStop(position, rgb.r, rgb.g, rgb.b, alpha);
+        c.addColorStop(position, rgb.r, rgb.g, rgb.b, alpha);
     }
 }
 
-fn drawArcPath(points: []const Point) void {
+fn drawArcPath(c: Canvas, points: []const Point) void {
     if (points.len == 0) return;
 
-    Canvas.beginPath();
-    Canvas.moveTo(points[0].x, points[0].y);
+    c.beginPath();
+    c.moveTo(points[0].x, points[0].y);
 
     var i: usize = 1;
     while (i < points.len) : (i += 1) {
@@ -84,30 +83,32 @@ fn drawArcPath(points: []const Point) void {
             const y2 = current.y;
 
             if (going_down) {
-                Canvas.arcTo(x1, y1, x1, y1 + radius, radius);
-                Canvas.lineTo(x2, y2 - radius);
-                Canvas.arcTo(x2, y2, current.x, current.y, radius);
+                c.arcTo(x1, y1, x1, y1 + radius, radius);
+                c.lineTo(x2, y2 - radius);
+                c.arcTo(x2, y2, current.x, current.y, radius);
             } else {
-                Canvas.arcTo(x1, y1, x1, y1 - radius, radius);
-                Canvas.lineTo(x2, y2 + radius);
-                Canvas.arcTo(x2, y2, current.x, current.y, radius);
+                c.arcTo(x1, y1, x1, y1 - radius, radius);
+                c.lineTo(x2, y2 + radius);
+                c.arcTo(x2, y2, current.x, current.y, radius);
             }
         } else if (@abs(dy) > 0) {
             const x1 = prev.x + radius;
             const y1 = prev.y;
             const x2 = current.x - radius;
             const y2 = current.y;
-            Canvas.bezierCurveTo(x1, y1, x2, y2, current.x, current.y);
+            c.bezierCurveTo(x1, y1, x2, y2, current.x, current.y);
         } else {
-            Canvas.lineTo(current.x, current.y);
+            c.lineTo(current.x, current.y);
         }
     }
 }
 
-export fn spectrum_draw_arc(data_ptr: [*]const u8, data_len: usize) void {
+export fn spectrum_draw_arc(canvas_ref: i32, data_ptr: [*]const u8, data_len: usize) void {
+    const c = Canvas.init(canvas_ref);
+
     // Clear with slight fade for trail effect
-    Canvas.setFillStyle(0, 0, 0, 0.05);
-    Canvas.fillRect(0, 0, canvas_width, canvas_height);
+    c.setFillStyle(0, 0, 0, 0.05);
+    c.fillRect(0, 0, canvas_width, canvas_height);
 
     if (data_len == 0) return;
 
@@ -140,58 +141,60 @@ export fn spectrum_draw_arc(data_ptr: [*]const u8, data_len: usize) void {
     }
 
     // Save canvas state
-    Canvas.save();
+    c.save();
 
     // Move to vertical center
-    Canvas.translate(0, canvas_height / 2.0);
+    c.translate(0, canvas_height / 2.0);
 
     // Draw filled shape
     if (fill_opacity > 0) {
-        createRainbowGradient(0, -canvas_height * 0.4, 0, 0, fill_opacity);
-        Canvas.setFillGradient();
-        drawArcPath(points[0..num_bars]);
-        Canvas.fill();
+        createRainbowGradient(c, 0, -canvas_height * 0.4, 0, 0, fill_opacity);
+        c.setFillGradient();
+        drawArcPath(c, points[0..num_bars]);
+        c.fill();
 
         // Mirror below
-        Canvas.save();
-        Canvas.scale(1, -1);
-        drawArcPath(points[0..num_bars]);
-        Canvas.fill();
-        Canvas.restore();
+        c.save();
+        c.scale(1, -1);
+        drawArcPath(c, points[0..num_bars]);
+        c.fill();
+        c.restore();
     }
 
     // Draw stroke
     if (stroke_opacity > 0) {
-        createRainbowGradient(0, -canvas_height * 0.4, 0, 0, stroke_opacity);
-        Canvas.setStrokeGradient();
-        Canvas.setLineWidth(line_width);
-        drawArcPath(points[0..num_bars]);
-        Canvas.stroke();
+        createRainbowGradient(c, 0, -canvas_height * 0.4, 0, 0, stroke_opacity);
+        c.setStrokeGradient();
+        c.setLineWidth(line_width);
+        drawArcPath(c, points[0..num_bars]);
+        c.stroke();
 
         // Mirror below
-        Canvas.save();
-        Canvas.scale(1, -1);
-        drawArcPath(points[0..num_bars]);
-        Canvas.stroke();
-        Canvas.restore();
+        c.save();
+        c.scale(1, -1);
+        drawArcPath(c, points[0..num_bars]);
+        c.stroke();
+        c.restore();
     }
 
     // Restore canvas state
-    Canvas.restore();
+    c.restore();
 }
 
 // Keep the simple bar version for comparison
-export fn spectrum_draw_bars(data_ptr: [*]const u8, data_len: usize, bars: u32) void {
-    Canvas.setFillStyle(0, 0, 0, 0.1);
-    Canvas.fillRect(0, 0, canvas_width, canvas_height);
+export fn spectrum_draw_bars(canvas_ref: i32, data_ptr: [*]const u8, data_len: usize, bars: u32) void {
+    const c = Canvas.init(canvas_ref);
+
+    c.setFillStyle(0, 0, 0, 0.1);
+    c.fillRect(0, 0, canvas_width, canvas_height);
 
     if (data_len == 0 or bars == 0) return;
 
     const bar_width = canvas_width / @as(f32, @floatFromInt(bars));
     const max_height = canvas_height * 0.8;
 
-    Canvas.save();
-    Canvas.translate(0, canvas_height / 2);
+    c.save();
+    c.translate(0, canvas_height / 2);
 
     var i: u32 = 0;
     while (i < bars) : (i += 1) {
@@ -207,12 +210,12 @@ export fn spectrum_draw_bars(data_ptr: [*]const u8, data_len: usize, bars: u32) 
         const g = @as(u8, @intFromFloat(255.0 * std.math.sin(hue_factor * 3.14159)));
         const b = @as(u8, @intFromFloat(255.0 * hue_factor));
 
-        Canvas.setFillStyle(r, g, b, 0.8);
-        Canvas.fillRect(x, -bar_height / 2, bar_width * 0.8, -bar_height / 2);
+        c.setFillStyle(r, g, b, 0.8);
+        c.fillRect(x, -bar_height / 2, bar_width * 0.8, -bar_height / 2);
 
-        Canvas.setFillStyle(r, g, b, 0.4);
-        Canvas.fillRect(x, bar_height / 2, bar_width * 0.8, bar_height / 2);
+        c.setFillStyle(r, g, b, 0.4);
+        c.fillRect(x, bar_height / 2, bar_width * 0.8, bar_height / 2);
     }
 
-    Canvas.restore();
+    c.restore();
 }
