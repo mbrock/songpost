@@ -1,28 +1,6 @@
-import transcriptionData from "./transcription.json"
+import transcriptionText from "./transcription-simple.txt"
 import audioFile from "./not-my-fault.mp3"
-
-interface Word {
-  word: string
-  start: number
-  end: number
-  duration?: number
-  center?: number
-  type?: "word"
-}
-
-interface ProcessedItem {
-  type: "word" | "pause" | "break"
-  duration?: number
-  word?: string
-  start?: number
-  end?: number
-  center?: number
-}
-
-interface Transcription {
-  words: ProcessedItem[]
-  [key: string]: any
-}
+import { SpectrumVisualizer } from "./spectrum"
 
 function waitForContentLoad(): Promise<void> {
   return new Promise((resolve) => {
@@ -35,30 +13,33 @@ function waitForContentLoad(): Promise<void> {
 }
 
 await waitForContentLoad()
-console.log("Page loaded")
 
-const audio = document.getElementById("audio")! as HTMLAudioElement
-const canvas = document.getElementById(
-  "spectrum-canvas",
-)! as HTMLCanvasElement
-const lyrics = document.getElementById("lyrics-display")! as HTMLDivElement
-const visualizer = document.getElementById("visualizer")! as HTMLElement
-const recordButton = document.getElementById(
-  "auto-record-btn",
-)! as HTMLButtonElement
-const status = document.getElementById("status")! as HTMLElement
+function widget<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  within: HTMLElement | Document = document,
+): HTMLElementTagNameMap[K] {
+  return within.getElementsByTagName(tag)[0]
+}
+
+const audio = widget("audio")
+const canvas = widget("canvas")
+
+const visualizer = widget("figure")
+const recordButton = widget("button", widget("menu"))
+
+visualizer.addEventListener("click", () => {
+  if (audio.paused) {
+    audio.play()
+  } else {
+    audio.pause()
+  }
+})
 
 const audioResponse = await fetch(audioFile, { mode: "cors" })
 const audioBlob = await audioResponse.blob()
 const audioUrl = URL.createObjectURL(audioBlob)
 
 audio.src = audioUrl
-audio.controls = true
-
-let isPlaying: boolean = false
-let animationId: number | null = null
-let lyricsAnimationId: number | null = null
-let lastScrollIndex: number = -1
 
 const audioContext = new window.AudioContext()
 const analyser = audioContext.createAnalyser()
@@ -68,210 +49,155 @@ const source = audioContext.createMediaElementSource(audio)
 source.connect(analyser)
 analyser.connect(audioContext.destination)
 
+// Create the arc-based spectrum visualizer
+const spectrumVisualizer = new SpectrumVisualizer(canvas, analyser, {
+  numBars: 64,
+  amplitudePower: 2.2,
+  heightScale: 0.8,
+  drawingMethod: "arc",
+  lineWidth: 2,
+  fillOpacity: 0.4,
+  strokeOpacity: 0.7,
+})
+
 audio.onplaying = async () => {
   await audioContext.resume()
-  isPlaying = true
-  animateLyrics()
-  drawSpectrum()
-}
-
-audio.onpause = () => {
-  isPlaying = false
-  if (animationId) cancelAnimationFrame(animationId)
-  if (lyricsAnimationId) cancelAnimationFrame(lyricsAnimationId)
 }
 
 audio.onseeked = () => {
-  lastScrollIndex = -1
-  if (!isPlaying) updateLyricsDisplay(audio.currentTime)
-}
-
-audio.ontimeupdate = () => {
-  if (!isPlaying) {
-    updateLyricsDisplay(audio.currentTime)
-  }
-}
-
-audio.onended = () => {
-  isPlaying = false
-  if (animationId) cancelAnimationFrame(animationId)
-  if (lyricsAnimationId) cancelAnimationFrame(lyricsAnimationId)
+  animateLyrics(audio.currentTime)
 }
 
 audio.onerror = () => {
   alert("Error loading audio")
 }
 
-const transcription = (() => {
-  const data = transcriptionData as { words: Word[] }
+// Parse the simple transcription format
+const lines = transcriptionText.trim().split("\n")
+let ws: string[] = []
+let t0: number[] = []
+let t1: number[] = []
 
-  const words = data.words || []
-  const processed: ProcessedItem[] = []
+for (const line of lines) {
+  const [time, ...wordParts] = line.split(" ")
+  const word = wordParts.join(" ")
+  ws.push(word)
+  t0.push(parseFloat(time))
+  t1.push(parseFloat(time) + 1)
+}
 
-  for (let i = 0; i < words.length; i++) {
-    const word: ProcessedItem = { ...words[i], type: "word" }
+let n = ws.length
 
-    if (word.end! <= word.start!) {
-      const nextGap =
-        i < words.length - 1 ? words[i + 1].start - word.start! : 0.3
-      word.end = word.start! + Math.min(nextGap * 0.8, 0.3)
-    }
+t0.push(t1[n - 1])
+t1.push(Infinity)
 
-    word.duration = word.end! - word.start!
-    word.center = (word.start! + word.end!) / 2
+for (let i = 0; i < n; i++) {
+  t1[i] = t0[i + 1]
+}
 
-    if (i > 0) {
-      const gap = word.start! - words[i - 1].end
-      if (gap > 2.0) {
-        processed.push({ type: "break", duration: gap })
-      } else if (gap > 0.8) {
-        processed.push({ type: "pause", duration: gap })
-      }
-    }
-
-    processed.push(word)
-  }
-
-  return { ...transcriptionData, words: processed }
-})()
-
-lyrics.replaceChildren(
-  ...transcription.words.map((item, i) => {
-    if (item.type === "break") {
-      const br = document.createElement("div")
-      br.style.height = "30px"
-      return br
-    } else if (item.type === "pause") {
-      const pause = document.createElement("span")
-      pause.textContent = "•"
-      pause.style.opacity = "0.3"
-      pause.style.display = "inline-block"
-      pause.style.width = "40px"
-      return pause
-    } else {
-      const word = document.createElement("span")
-      word.className = "word"
-      word.textContent = item.word!
-      word.title = `Jump to ${Math.floor(item.start!)}s`
-      word.dataset.start = String(item.start!)
-      word.dataset.index = String(i)
-
-      word.onclick = () => {
-        audio.currentTime = item.start!
-      }
-
-      return word
-    }
-  }),
-)
-
-function animateLyrics(): void {
-  const time = audio.currentTime
-  const words = lyrics!.querySelectorAll<HTMLSpanElement>(".word")
-  const items = transcription.words
-
-  let wordIndex = 0
-  items.forEach((item, i) => {
-    if (item.type !== "word") return
-
-    const element = words[wordIndex++]
-    if (!element) return
-
-    const distance = (time - item.center!) / (item.duration! + 0.5)
-    const intensity = Math.exp(-distance * distance * 2)
-    const pastFade =
-      time > item.end! ? Math.exp(-(time - item.end!) * 0.5) : 1
-    const final = intensity * pastFade
-
-    element.style.opacity = String(0.3 + final * 0.7)
-    const glow = final * 30
-    const cyan = final
-    const gray = 1 - pastFade
-
-    const r = Math.floor(180 + 75 * (1 - cyan) * (1 - gray * 0.5))
-    const g = Math.floor(180 + 75 * (1 - gray * 0.5))
-    const b = Math.floor(180 + 75 * (1 - gray * 0.5) + cyan * 75)
-
-    element.style.color = `rgb(${r}, ${g}, ${b})`
-    element.style.textShadow = `0 0 ${glow}px rgba(0, 255, 255, ${
-      final * 0.6
-    }), 2px 2px 4px rgba(0, 0, 0, ${0.5 + final * 0.3})`
-  })
-
-  const currentIndex = items.findIndex(
-    (item) => item.type === "word" && time >= item.start! && time < item.end!,
-  )
-
-  if (currentIndex >= 0 && currentIndex !== lastScrollIndex) {
-    lastScrollIndex = currentIndex
-    const element = lyrics!.children[currentIndex] as HTMLElement
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth", block: "center" })
-    }
-  }
-
-  if (isPlaying) {
-    lyricsAnimationId = requestAnimationFrame(animateLyrics)
+// Insert pause markers for gaps
+for (let i = 1; i < ws.length - 1; i++) {
+  const sincePreviousStart = t0[i] - t0[i - 1]
+  if (sincePreviousStart > 2) {
+    ws.splice(i, 0, "\n")
+    t0.splice(i, 0, t0[i] + 0.1)
+    t1.splice(i, 0, t1[i] + 0.1)
   }
 }
 
-function updateLyricsDisplay(time: number): void {
-  if (!transcription) return
+const wordtags: HTMLElement[] = []
+const lyrics = document.createElement("figcaption")
+for (const [i, word] of ws.entries()) {
+  if (word == "\n") {
+    const tag = linebreak()
+    wordtags.push(tag)
+    lyrics.appendChild(tag)
+  } else {
+    const tag = wordspan(word)
+    wordtags.push(lyrics.appendChild(tag))
 
-  const words = lyrics!.querySelectorAll<HTMLSpanElement>(".word")
-  const items = transcription.words
+    if (word.endsWith(",")) {
+      tag.insertAdjacentElement("afterend", linebreak())
+    }
+  }
+}
 
-  let wordIndex = 0
-  items.forEach((item) => {
-    if (item.type !== "word") return
+widget("figcaption").replaceWith(lyrics)
 
-    const element = words[wordIndex++]
-    if (!element) return
+animateLyrics(-Infinity)
 
-    const isPast = time > item.end!
-    const isCurrent = time >= item.start! && time < item.end!
+function wordspan(word: string) {
+  const tag = document.createElement("span")
+  tag.textContent = word
+  return tag
+}
 
-    element.style.opacity = isCurrent ? "1" : isPast ? "0.5" : "0.3"
-    element.style.color = isCurrent
-      ? "rgb(180, 255, 255)"
-      : isPast
-        ? "rgb(150, 150, 150)"
-        : "rgb(180, 180, 180)"
+function linebreak() {
+  const tag = document.createElement("div")
+  tag.style.flexBasis = "100%"
+  tag.style.height = "0"
+  return tag
+}
+
+function nextAnimationFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve()
+    })
   })
 }
 
-function drawSpectrum(): void {
-  if (!analyser || !canvas) return
+function nextEventFrom<K extends keyof HTMLElementEventMap>(
+  element: HTMLElement,
+  eventName: K,
+): Promise<HTMLElementEventMap[K]> {
+  return new Promise((resolve) => {
+    element.addEventListener(eventName, (event) => resolve(event), {
+      once: true,
+    })
+  })
+}
 
-  const ctx = canvas.getContext("2d")!
-  const bufferLength = analyser.frequencyBinCount
-  const dataArray = new Uint8Array(bufferLength)
-
-  analyser.getByteFrequencyData(dataArray)
-
-  const gradient = ctx.createLinearGradient(0, canvas.height, 0, 0)
-  gradient.addColorStop(0, "rgb(0, 0, 0)")
-  gradient.addColorStop(0.5, "rgb(0, 0, 50)")
-  gradient.addColorStop(1, "rgb(0, 0, 100)")
-  ctx.fillStyle = gradient
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-
-  const barWidth = (canvas.width / bufferLength) * 2.5
-  let x = 0
-
-  for (let i = 0; i < bufferLength; i++) {
-    const barHeight = (dataArray[i] / 255) * canvas.height * 0.7
-    const hue = (i / bufferLength) * 360
-    const lightness = 50 + (dataArray[i] / 255) * 30
-
-    ctx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`
-    ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight)
-    x += barWidth + 1
+async function animate(): Promise<void> {
+  while (true) {
+    await nextEventFrom(audio, "playing")
+    while (!audio.paused && !audio.ended) {
+      await nextAnimationFrame()
+      animateSpectrum(audio.currentTime / audio.duration)
+      animateLyrics(audio.currentTime)
+    }
   }
+}
 
-  if (isPlaying) {
-    animationId = requestAnimationFrame(drawSpectrum)
+animate()
+
+function animateLyrics(t: number): void {
+  let i = 0
+  while (i < ws.length) {
+    const start = t0[i],
+      end = start + 1,
+      duration = end - start,
+      center = start + duration / 2
+
+    const distance = start - t,
+      intensity = Math.exp(-distance * distance * 2),
+      pastFade = t > end ? Math.exp(-(t - end) * 0.5) : 1,
+      final = intensity * pastFade
+
+    wordtags[i].style.opacity = String(final * 0.7)
+
+    if (distance <= 0) {
+      wordtags[i].scrollIntoView({ behavior: "smooth", block: "center" })
+    }
+
+    i++
   }
+}
+
+const ctx = canvas.getContext("2d")!
+
+function animateSpectrum(progress: number): void {
+  spectrumVisualizer.render(progress)
 }
 
 recordButton.onclick = async () => {
@@ -333,5 +259,4 @@ recordButton.onclick = async () => {
 
 function updateStatus(message: string): void {
   console.info(message)
-  status.textContent = message
 }

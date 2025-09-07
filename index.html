@@ -12,7 +12,6 @@
       }
 
       body {
-        font-family: "Departure Mono", "Courier New", monospace;
         background: #000;
         color: #fff;
         display: grid;
@@ -20,13 +19,7 @@
         min-height: 100vh;
       }
 
-      #app {
-        width: 100%;
-        max-width: 1280px;
-        padding: 20px;
-      }
-
-      #visualizer {
+      figure {
         width: 1280px;
         height: 720px;
         background: #000;
@@ -35,33 +28,47 @@
         overflow: hidden;
       }
 
-      #spectrum-canvas {
+      canvas {
         position: absolute;
         inset: 0;
         width: 100%;
         height: 100%;
+        cursor: pointer;
       }
 
-      #lyrics-display {
+      figcaption {
+        font: 1cm/1.5 "input sans";
+
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: start;
+
+        br {
+          flex-basis: 100%;
+          height: 0;
+        }
+
         position: absolute;
-        top: 50%;
-        left: 10%;
-        right: 10%;
-        transform: translateY(-50%);
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
         font-size: 48px;
-        font-weight: bold;
-        text-align: center;
-        max-height: 60%;
         overflow-y: auto;
         padding: 20px;
         scrollbar-width: none;
       }
 
-      #lyrics-display::-webkit-scrollbar {
+      hr {
+        height: 1.5rem;
+        border: none;
+      }
+
+      article::-webkit-scrollbar {
         display: none;
       }
 
-      .word {
+      figure span {
         display: inline-block;
         margin: 0 8px;
         padding: 4px;
@@ -70,19 +77,23 @@
         will-change: opacity, color;
       }
 
-      .word:hover {
+      figure span:hover {
         text-decoration: underline;
         text-decoration-color: rgba(255, 255, 255, 0.3);
       }
 
-      .controls {
+      menu {
         display: flex;
-        gap: 10px;
+        gap: 20px;
         justify-content: center;
         align-items: center;
         padding: 20px;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 15px;
+        backdrop-filter: blur(20px);
+        max-width: 800px;
+        margin: 0 auto;
       }
 
       button {
@@ -103,17 +114,6 @@
         background: #666;
         color: #999;
         cursor: not-allowed;
-      }
-
-      #auto-record-btn {
-        background: #0f0;
-        font-weight: bold;
-      }
-
-      #status {
-        margin-left: 20px;
-        font-size: 14px;
-        color: #0f0;
       }
 
       audio {
@@ -138,17 +138,15 @@
     </style>
   </head>
   <body>
-    <div id="app">
-      <div id="visualizer">
-        <canvas id="spectrum-canvas" width="1280" height="720"></canvas>
-        <div id="lyrics-display">Loading...</div>
-      </div>
-      <div class="controls">
-        <audio id="audio" controls></audio>
-        <button id="auto-record-btn">Export</button>
-        <span id="status"></span>
-      </div>
-    </div>
+    <figure>
+      <canvas width="1280" height="720"></canvas>
+      <figcaption></figcaption>
+    </figure>
+    <audio></audio>
+    <menu>
+      <button>Export</button>
+    </menu>
+
     <script type="module" src="index.ts"></script>
   </body>
 </html>
