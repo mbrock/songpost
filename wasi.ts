@@ -63,6 +63,8 @@ export default class WASI {
         iovsLen: number,
         nwritten: number,
       ) => {
+        if (fd !== CANVAS_FILENO)
+          console.log("fd_write", fd, iovs, iovsLen, nwritten)
         const view = this.getDataView()
         let written = 0
 
@@ -170,9 +172,14 @@ export default class WASI {
         offset: bigint,
         nwritten: number,
       ) => {
-        // For canvas fd, we ignore offset and just append (canvas is sequential)
+        if (fd !== CANVAS_FILENO)
+          console.log("fd_pwrite", fd, iovs, iovsLen, offset, nwritten)
         // For other fds, we don't support positional writes
-        if (fd === CANVAS_FILENO) {
+        if (
+          fd === CANVAS_FILENO ||
+          fd === WASI_STDOUT_FILENO ||
+          fd === WASI_STDERR_FILENO
+        ) {
           // Just use regular write for canvas - we always append
           return this.exports().fd_write(fd, iovs, iovsLen, nwritten)
         }

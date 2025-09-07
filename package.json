@@ -3,6 +3,12 @@
   "module": "index.js",
   "type": "module",
   "private": true,
+  "scripts": {
+    "build": "zig build",
+    "serve": "bun run server.ts",
+    "dev": "bun run build && bun run serve",
+    "clean": "rm -rf dist zig-out .zig-cache"
+  },
   "devDependencies": {
     "@types/bun": "latest",
     "@types/dom-mediacapture-transform": "^0.1.11"

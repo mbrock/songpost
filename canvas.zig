@@ -2,8 +2,8 @@ const std = @import("std");
 
 // Basic types for canvas operations
 pub const Point = struct {
-    x: f32,
-    y: f32,
+    x: i16,
+    y: i16,
 };
 
 pub const Color = struct {

@@ -9,7 +9,7 @@ pub fn build(b: *std.Build) void {
             .os_tag = .wasi,
             .ofmt = .wasm,
         }),
-        .optimize = .ReleaseFast,
+        .optimize = .Debug,
     });
 
     // Create the WASM executable
@@ -18,11 +18,17 @@ pub fn build(b: *std.Build) void {
         .root_module = wasm_module,
     });
 
+    const wasm_lib = b.addLibrary(.{
+        .name = "libspectrum",
+        .root_module = wasm_module,
+    });
+
     // Disable entry point since we're building a library
-    wasm_exe.entry = .disabled;
+    //wasm_exe.entry = .disabled;
 
     // Export all the functions we need
-    wasm_exe.root_module.export_symbol_names = &[_][]const u8{
+    wasm_module.export_symbol_names = &[_][]const u8{
+        "_initialize",
         "spectrum_init",
         "spectrum_test",
         "spectrum_set_canvas_size",
@@ -30,12 +36,16 @@ pub fn build(b: *std.Build) void {
         "spectrum_draw_bars",
     };
 
-    // Make the library dynamically linkable
     wasm_exe.rdynamic = true;
+    wasm_lib.wasi_exec_model = .reactor;
+    wasm_exe.wasi_exec_model = .reactor;
+    // wasm_exe.entry = .disabled;
 
     // Install the WASM artifact
     const install_wasm = b.addInstallArtifact(wasm_exe, .{});
+    const install_libwasm = b.addInstallArtifact(wasm_lib, .{});
     b.getInstallStep().dependOn(&install_wasm.step);
+    b.getInstallStep().dependOn(&install_libwasm.step);
 
     const copy_wasm = b.addSystemCommand(&.{ "openssl", "enc", "-base64", "-A", "-in" });
     copy_wasm.addArtifactArg(wasm_exe);
