@@ -1,10 +1,17 @@
 import spectrumBytecode from "./zig-out/bin/spectrum.wasm.base64"
+import {
+  createCanvasCommandProcessor,
+  CanvasCommandProcessor,
+} from "./canvas-cmd-processor"
+import WASI from "./wasi"
 
 export class SpectrumWasm {
   private instance: WebAssembly.Instance | null = null
   private canvases: (CanvasRenderingContext2D | null)[] = []
   private gradients: (CanvasGradient | null)[] = []
   private dataArray: Uint8Array<ArrayBuffer> | null = null
+  private commandProcessor: CanvasCommandProcessor | null = null
+  private wasi: WASI | null = null
 
   async initialize(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
     const ctx = canvas.getContext("2d")!
@@ -14,32 +21,14 @@ export class SpectrumWasm {
     this.canvases.push(ctx)
     this.gradients.push(null)
 
+    // Initialize WASI
+    this.wasi = new WASI()
+
     // Create imports for canvas functions - all now take ref as first param
     const imports = {
-      wasi_snapshot_preview1: {
-        clock_time_get: (
-          clockId: number,
-          precision: bigint,
-          timestampPtr: number,
-        ) => {
-          // Memory will be set after instantiation
-          if (!this.instance) return 1
-          const memory = this.instance.exports.memory as WebAssembly.Memory
-          const view = new DataView(memory.buffer)
-          const timestamp = BigInt(Date.now()) * BigInt(1000000) // Convert ms to ns
-          view.setBigUint64(timestampPtr, timestamp, true)
-          return 0
-        },
-        proc_exit: () => {},
-        fd_write: () => 0,
-        fd_prestat_get: () => 8,
-        fd_prestat_dir_name: () => 0,
-        fd_close: () => 0,
-        fd_read: () => 0,
-        path_open: () => 8,
-        random_get: () => 0,
-      },
+      wasi_snapshot_preview1: this.wasi.exports(),
       env: {
+        // Individual canvas operations (kept for backwards compatibility)
         canvas_fillRect: (
           ref: number,
           x: number,
@@ -185,20 +174,26 @@ export class SpectrumWasm {
 
     this.instance = result.instance
 
-    // Update WASI imports with proper memory reference
+    // Set memory for WASI
     const memory = this.instance.exports.memory as WebAssembly.Memory
-    imports.wasi_snapshot_preview1.clock_time_get = (
-      clockId: number,
-      precision: bigint,
-      timestampPtr: number,
-    ) => {
-      const view = new DataView(memory.buffer)
-      const timestamp = BigInt(Date.now()) * BigInt(1000000) // Convert ms to ns
-      view.setBigUint64(timestampPtr, timestamp, true)
-      return 0
+    this.wasi!.setMemory(memory)
+
+    // Create the command processor and give it our canvases
+    this.commandProcessor = new CanvasCommandProcessor()
+
+    // Connect WASI to the canvas command processor
+    this.wasi!.setCanvasProcessor((buffer: ArrayBuffer, length: number) => {
+      this.commandProcessor!.executeCommands(buffer, length)
+    })
+    // Add all existing canvases to the command processor
+    for (let i = 0; i < this.canvases.length; i++) {
+      const canvas = this.canvases[i]
+      if (canvas) {
+        this.commandProcessor.addCanvas(canvas)
+      }
     }
 
-    console.log("WASM exports:", Object.keys(this.instance.exports))
+    // console.log("WASM exports:", Object.keys(this.instance.exports))
 
     // Initialize with canvas ref
     const initFn = this.instance.exports.spectrum_init as Function | undefined
@@ -266,6 +261,12 @@ export class SpectrumWasm {
     const ref = this.canvases.length
     this.canvases.push(ctx)
     this.gradients.push(null)
+
+    // Also add to command processor if it exists
+    if (this.commandProcessor) {
+      this.commandProcessor.addCanvas(ctx)
+    }
+
     return ref
   }
 
@@ -274,7 +275,26 @@ export class SpectrumWasm {
     if (ref >= 0 && ref < this.canvases.length) {
       this.canvases[ref] = null
       this.gradients[ref] = null
+
+      // Also remove from command processor if it exists
+      if (this.commandProcessor) {
+        this.commandProcessor.removeCanvas(ref)
+      }
     }
+  }
+
+  // Get buffer statistics for debugging
+  getBufferStats() {
+    if (!this.instance) return null
+
+    const bufferSizeFn = this.instance.exports
+      .canvas_cmd_buffer_size as Function
+    if (bufferSizeFn) {
+      return {
+        commandCount: bufferSizeFn(),
+      }
+    }
+    return null
   }
 }
 
