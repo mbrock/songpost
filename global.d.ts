@@ -12,3 +12,8 @@ declare module "*.txt" {
   const content: string
   export default content
 }
+
+declare module "*.base64" {
+  const content: Uint8Array
+  export default content
+}

@@ -1,6 +1,6 @@
 import transcriptionText from "./transcription-simple.txt"
 import audioFile from "./not-my-fault.mp3"
-import { SpectrumVisualizer } from "./spectrum"
+import { getSpectrumWasm } from "./spectrum-wasm"
 
 function waitForContentLoad(): Promise<void> {
   return new Promise((resolve) => {
@@ -50,18 +50,19 @@ source.connect(analyser)
 analyser.connect(audioContext.destination)
 
 // Create the arc-based spectrum visualizer
-const spectrumVisualizer = new SpectrumVisualizer(canvas, analyser, {
-  numBars: 64,
-  amplitudePower: 2.2,
-  heightScale: 0.8,
-  drawingMethod: "arc",
-  lineWidth: 2,
-  fillOpacity: 0.4,
-  strokeOpacity: 0.7,
-})
+const spectrumVisualizer = await getSpectrumWasm()
+await spectrumVisualizer.initialize(canvas, analyser)
+
+// Animation loop for spectrum
+let isAnimating = false
 
 audio.onplaying = async () => {
   await audioContext.resume()
+}
+
+audio.onpause = () => {
+  // Stop spectrum animation
+  isAnimating = false
 }
 
 audio.onseeked = () => {
@@ -163,7 +164,7 @@ async function animate(): Promise<void> {
     await nextEventFrom(audio, "playing")
     while (!audio.paused && !audio.ended) {
       await nextAnimationFrame()
-      animateSpectrum(audio.currentTime / audio.duration)
+      spectrumVisualizer.draw(analyser)
       animateLyrics(audio.currentTime)
     }
   }
@@ -194,11 +195,14 @@ function animateLyrics(t: number): void {
   }
 }
 
-const ctx = canvas.getContext("2d")!
+// Handle canvas resize
+window.addEventListener("resize", () => {
+  canvas.width = canvas.clientWidth
+  canvas.height = canvas.clientHeight
+  spectrumVisualizer.resize(canvas.width, canvas.height)
+})
 
-function animateSpectrum(progress: number): void {
-  spectrumVisualizer.render(progress)
-}
+const ctx = canvas.getContext("2d")!
 
 recordButton.onclick = async () => {
   try {
