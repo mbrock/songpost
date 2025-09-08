@@ -1,4 +1,4 @@
-preload = ["./base64-loader.ts"]
+preload = ["./src/base64-loader.ts"]
 
 [serve.static]
-plugins = ["./base64-loader.ts"]
+plugins = ["./src/base64-loader.ts"]

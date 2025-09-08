@@ -3,7 +3,7 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     // Create WASM module
     const wasm_module = b.createModule(.{
-        .root_source_file = b.path("spectrum.zig"),
+        .root_source_file = b.path("src/spectrum.zig"),
         .target = b.resolveTargetQuery(.{
             .cpu_arch = .wasm32,
             .os_tag = .wasi,
@@ -30,29 +30,10 @@ pub fn build(b: *std.Build) void {
     wasm_module.export_symbol_names = &[_][]const u8{
         "_initialize",
         "spectrum_init",
-        "spectrum_test",
         "spectrum_set_canvas_size",
-        "spectrum_set_db_range",
-        "spectrum_set_audio_info",
-        "spectrum_set_agc",
-        "spectrum_set_vocal",
         "spectrum_version",
-        "spectrum_track_count",
-        "spectrum_set_mapping",
-        "spectrum_set_presence_range",
-        "spectrum_set_track_params",
-        "spectrum_set_lead_style",
         "spectrum_draw_arc_simple_f32",
         "spectrum_input_ptr_f32",
-        "spectrum_dbg_pre",
-        "spectrum_dbg_post",
-        "spectrum_dbg_dbmin",
-        "spectrum_dbg_dbmax",
-        "spectrum_dump_post_bins",
-        "spectrum_post_len",
-        "spectrum_draw_arc",
-        "spectrum_draw_arc_f32",
-        "spectrum_draw_bars",
     };
 
     wasm_exe.rdynamic = true;

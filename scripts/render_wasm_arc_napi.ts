@@ -1,6 +1,6 @@
 import { writeFileSync } from "fs"
 import { createCanvas } from "@napi-rs/canvas"
-import WASI from "../wasi"
+import WASI from "../src/wasi"
 
 function parsePacket(u8: Uint8Array) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
@@ -182,7 +182,7 @@ async function main() {
 
   const wasi = new WASI()
   let frame: Uint8Array | null = null
-  wasi.setCanvasProcessor((buffer, length) => {
+  wasi.setCanvasProcessor((buffer: ArrayBuffer, length: number) => {
     frame = new Uint8Array(buffer, 0, length)
   })
 

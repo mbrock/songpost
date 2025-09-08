@@ -1,5 +1,5 @@
 import { createCanvasDataProcessor } from "./canvas-data-processor"
-import { PacketAccumulator } from "./packet-accumulator"
+
 import WASI from "./wasi"
 
 export class SpectrumWasm {
@@ -11,7 +11,7 @@ export class SpectrumWasm {
     null
   private wasi: WASI | null = null
   private currentCanvasRef: number = 0
-  private dataF32: Float32Array | null = null
+  private dataF32: Float32Array<ArrayBuffer> | null = null
   private mode: "arc" | "bars" | "arc_safe" = "arc_safe"
 
   async initialize(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
@@ -142,8 +142,8 @@ export class SpectrumWasm {
           this.mode === "bars"
             ? "bars_u8"
             : this.mode === "arc_safe"
-              ? "arc_u8"
-              : "arc_f32+tracks"
+            ? "arc_u8"
+            : "arc_f32+tracks"
         el.textContent = `viz: ${modeLabel}`
         document.body.appendChild(el)
         // Simple tuning panel
@@ -230,8 +230,8 @@ export class SpectrumWasm {
               this.mode === "bars"
                 ? "bars_u8"
                 : this.mode === "arc_safe"
-                  ? "arc_u8"
-                  : "arc_f32+tracks"
+                ? "arc_u8"
+                : "arc_f32+tracks"
             const pre = dbgPre?.().toFixed(3)
             const post = dbgPost?.().toFixed(3)
             const dmin = dbgMin?.().toFixed(1)
@@ -248,7 +248,9 @@ export class SpectrumWasm {
 
     // Allocate arrays for frequency data
     this.dataArray = new Uint8Array(analyser.frequencyBinCount)
-    this.dataF32 = new Float32Array(analyser.frequencyBinCount)
+    this.dataF32 = new Float32Array(
+      new ArrayBuffer(analyser.frequencyBinCount * 4),
+    )
 
     // Store canvas ref for later use
     return canvasRef
@@ -276,7 +278,9 @@ export class SpectrumWasm {
 
     if (this.mode === "arc_safe") {
       if (!this.dataF32)
-        this.dataF32 = new Float32Array(analyser.frequencyBinCount)
+        this.dataF32 = new Float32Array(
+          new ArrayBuffer(analyser.frequencyBinCount * 4),
+        )
       analyser.getFloatFrequencyData(this.dataF32)
       const memory = (this.instance.exports as any)
         .memory as WebAssembly.Memory
@@ -284,7 +288,7 @@ export class SpectrumWasm {
         .spectrum_input_ptr_f32 as Function
       const dataPtr = getPtr?.() ?? 1024
       new Float32Array(memory.buffer, dataPtr, this.dataF32.length).set(
-        this.dataF32,
+        this.dataF32 as unknown as ArrayLike<number>,
       )
       const drawArcSimple = (this.instance.exports as any)
         .spectrum_draw_arc_simple_f32 as Function
@@ -308,7 +312,7 @@ export class SpectrumWasm {
       .spectrum_input_ptr_f32 as Function
     const ptrF = getPtrF?.() ?? dataPtr
     new Float32Array(memory.buffer, ptrF, this.dataF32.length).set(
-      this.dataF32,
+      this.dataF32 as unknown as ArrayLike<number>,
     )
 
     // Use arc renderer

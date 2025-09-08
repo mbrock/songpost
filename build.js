@@ -1,4 +1,4 @@
-import base64Loader from "./base64-loader.ts.ts"
+import base64Loader from "./src/base64-loader.ts"
 
 const result = await Bun.build({
   entrypoints: ["./index.html"],

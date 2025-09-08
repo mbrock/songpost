@@ -1,5 +1,5 @@
-import transcriptionText from "./transcription-simple.txt"
-import audioFile from "./not-my-fault.mp3"
+import transcriptionText from "../transcription-simple.txt"
+import audioFile from "../not-my-fault.mp3"
 import { initSpectrumWasm } from "./spectrum"
 
 function waitForContentLoad(): Promise<void> {

@@ -1,7 +1,8 @@
 const std = @import("std");
 
 const canvas = @import("canvas.zig");
-const canvas_cmd = @import("canvas_cmd.zig");
+const Point = canvas.Point;
+const Color = canvas.Color;
 
 // Canvas state
 var canvas_width: i16 = 800;
@@ -52,9 +53,6 @@ var color_hue_shift: f32 = 0;
 var db_min: f32 = -100.0;
 var db_max: f32 = -30.0;
 
-// Use types from canvas module
-const Point = canvas.Point;
-
 export fn _initialize() void {}
 
 export fn spectrum_init(canvas_ref: i32) void {
@@ -67,7 +65,7 @@ pub export fn spectrum_set_canvas_size(width: i16, height: i16) void {
     canvas_height = height;
 }
 
-fn createRainbowGradient(c: canvas_cmd.BufferedCanvas, x0: i16, y0: i16, x1: i16, y1: i16, opacity: f32) !void {
+fn createRainbowGradient(c: canvas.BufferedCanvas, x0: i16, y0: i16, x1: i16, y1: i16, opacity: f32) !void {
     try c.createLinearGradient(x0, y0, x1, y1);
 
     // Base hue: by timbre (spectral centroid) if available, otherwise by time
@@ -102,7 +100,7 @@ fn createRainbowGradient(c: canvas_cmd.BufferedCanvas, x0: i16, y0: i16, x1: i16
     }
 }
 
-fn drawArcPath(c: canvas_cmd.BufferedCanvas, points: []const Point) !void {
+fn drawArcPath(c: canvas.BufferedCanvas, points: []const Point) !void {
     if (points.len == 0) return;
 
     c.beginPath() catch return;
@@ -158,14 +156,14 @@ pub export fn spectrum_input_ptr_f32() u32 {
 // No AGC/tracking; minimal smoothing + perceptual mapping.
 //
 pub export fn spectrum_draw_arc_simple_f32(canvas_ref: i32, data_ptr: [*]const f32, data_len: u16) void {
-    const c = canvas_cmd.getBufferedCanvas(canvas_ref);
-    canvas_cmd.canvas_cmd_reset();
+    const c = canvas.getBufferedCanvas(canvas_ref);
+    canvas.canvas_cmd_reset();
 
     // Clear background with light fade
     c.setFillStyle(0, 0, 0, @round(65535 * 0.01)) catch return;
     c.fillRect(0, 0, canvas_width, canvas_height) catch return;
     if (data_len == 0) {
-        canvas_cmd.canvas_cmd_flush();
+        canvas.canvas_cmd_flush();
         return;
     }
 
@@ -249,5 +247,5 @@ pub export fn spectrum_draw_arc_simple_f32(canvas_ref: i32, data_ptr: [*]const f
     c.stroke() catch return;
     c.restore() catch return;
     c.restore() catch return;
-    canvas_cmd.canvas_cmd_flush();
+    canvas.canvas_cmd_flush();
 }

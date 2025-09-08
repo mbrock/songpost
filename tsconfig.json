@@ -17,6 +17,6 @@
     "skipLibCheck": true,
     "types": ["bun-types", "@types/dom-mediacapture-transform"]
   },
-  "include": ["**/*.ts", "**/*.tsx", "global.d.ts", "region-capture.d.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts", "global.d.ts", "region-capture.d.ts"],
   "exclude": ["node_modules", "dist", "zig-out"]
 }

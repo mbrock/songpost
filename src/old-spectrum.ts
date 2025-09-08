@@ -39,8 +39,11 @@ self.onmessage = function (e) {
 
   switch (type) {
     case "init":
+      if (!data.canvas) {
+        break
+      }
       canvas = data.canvas
-      ctx = canvas.getContext("2d")!
+      ctx = data.canvas.getContext("2d")!
       config = { ...defaultConfig, ...data.config }
       sampleRate = data.sampleRate || 48000
       self.postMessage({ type: "initialized" })
