@@ -123,11 +123,14 @@ export class MetapacketReader<T extends readonly SliceDescriptor<any>[]> {
       const sliceView = descriptor.createView(
         buffer.buffer,
         buffer.byteOffset + pos,
-        byteLength - 4,
+        byteLength,
       )
 
       result.push(sliceView)
       pos += byteLength
+      // Skip padding to 4-byte boundary (writer pads after each slice)
+      const pad = (4 - (byteLength % 4)) % 4
+      pos += pad
     }
 
     return result as ExtractSliceTypes<T>
@@ -181,7 +184,7 @@ export function createVec2Accessor(array: Int16Array) {
     get(index: number): { x: number; y: number } {
       return {
         x: array[index * 2],
-        y: array[index * 2 + 2],
+        y: array[index * 2 + 1],
       }
     },
     array,

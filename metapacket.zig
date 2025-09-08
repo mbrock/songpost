@@ -43,11 +43,6 @@ pub fn writeMetapacket(writer: *std.Io.Writer, slices: anytype) !void {
 
         //var stderrbuf: [64]u8 = undefined;
 
-        std.debug.print("\nsplatting {d} padding bytes; {d} elem type\n", .{
-            padding, @sizeOf(
-                ElemType,
-            ),
-        });
         try writer.splatByteAll(0, padding);
     }
 }

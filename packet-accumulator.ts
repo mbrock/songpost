@@ -23,10 +23,6 @@ export class PacketAccumulator {
       )
       const sliceCount = headerView.getUint32(0, true)
 
-      console.log(
-        `[PacketAccumulator] Frame starting with ${sliceCount} slices`,
-      )
-
       const slices: Uint8Array[] = []
 
       // Read each slice
@@ -40,8 +36,6 @@ export class PacketAccumulator {
         )
         const sliceLength = lengthView.getUint32(0, true)
 
-        console.log(`[PacketAccumulator] Slice ${i}: ${sliceLength} bytes`)
-
         // Read slice data
         const sliceData = yield* this.readExactly(sliceLength)
         slices.push(sliceData)
@@ -50,13 +44,8 @@ export class PacketAccumulator {
         const padding = (4 - (sliceLength % 4)) % 4
         if (padding > 0) {
           const paddingBytes = yield* this.readExactly(padding)
-          console.log(`[PacketAccumulator] Skipped ${padding} padding bytes`)
         }
       }
-
-      console.log(
-        `[PacketAccumulator] Frame complete with ${sliceCount} slices`,
-      )
 
       // Return array of slices directly - no reconstruction!
       return slices

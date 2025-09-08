@@ -29,6 +29,7 @@ enum CommandTag {
   Save,
   Restore,
   Translate,
+  Rotate,
   Scale,
   CreateLinearGradient,
   AddColorStop,
@@ -98,7 +99,9 @@ export class CanvasDataProcessor {
   }
 
   private getCommandDataSize(tag: CommandTag): number {
-    return 8 // 3 u16s
+    // Fixed-size union payload: 8 bytes (four u16s) per command.
+    // Matches Zig MultiArrayList(Command) serialization.
+    return 8
   }
 
   private executeCommand(
@@ -110,7 +113,7 @@ export class CanvasDataProcessor {
     rgbAccessor: ReturnType<typeof createRgbAccessor>,
     canvasRef: number,
   ) {
-    //console.log("op", CommandTag[tag], "at", dataPos)
+    // perf: avoid frame-logging inside the hot loop
     switch (tag) {
       case CommandTag.FillRect:
       case CommandTag.ClearRect: {
@@ -123,9 +126,9 @@ export class CanvasDataProcessor {
         const h = p2.y - p1.y
 
         if (tag === CommandTag.FillRect) {
-          ctx.fillRect(p1.x, p1.y, w, h * 100)
+          ctx.fillRect(p1.x, p1.y, w, h)
         } else {
-          ctx.clearRect(p1.x, p1.y, w, h * 100)
+          ctx.clearRect(p1.x, p1.y, w, h)
         }
         break
       }
@@ -136,14 +139,16 @@ export class CanvasDataProcessor {
         const alphaU16 = dataView.getUint16(dataPos + 2, true)
 
         // Convert f16 to f32 (simplified - proper f16 conversion needed)
-        const alpha = 1
+        const alpha = alphaU16 / 65535
 
         const rgb = rgbAccessor.get(rgbIdx)
         const color = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`
 
         if (tag === CommandTag.SetFillStyle) {
+          //console.log(`Setting fill style to ${color}`)
           ctx.fillStyle = color
         } else {
+          // console.log(`Setting stroke style to ${color}`)
           ctx.strokeStyle = color
         }
         break
@@ -155,8 +160,12 @@ export class CanvasDataProcessor {
 
         const point = pointAccessor.get(pointIdx)
         if (tag === CommandTag.MoveTo) {
+          // no per-frame logging
           ctx.moveTo(point.x, point.y)
         } else {
+          // console.log(
+          //   `Drawing line to (${point.x}, ${point.y}) (idx ${pointIdx})`,
+          // )
           ctx.lineTo(point.x, point.y)
         }
         break
@@ -169,8 +178,11 @@ export class CanvasDataProcessor {
 
         const p1 = pointAccessor.get(p1Idx)
         const p2 = pointAccessor.get(p2Idx)
-        const radius = radiusU16 / 100.0 // Simplified f16 conversion
+        const radius = radiusU16
 
+        // console.log(
+        //   `Drawing arc from (${p1.x}, ${p1.y}) to (${p2.x}, ${p2.y}) with radius ${radius}`,
+        // )
         ctx.arcTo(p1.x, p1.y, p2.x, p2.y, radius)
         break
       }
@@ -184,6 +196,9 @@ export class CanvasDataProcessor {
         const cp2 = pointAccessor.get(cp2Idx)
         const end = pointAccessor.get(endIdx)
 
+        // console.log(
+        //   `Drawing bezier curve from (${cp1.x}, ${cp1.y}) to (${cp2.x}, ${cp2.y}) with control points (${cp1.x}, ${cp1.y}) and (${cp2.x}, ${cp2.y})`,
+        // )
         ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y)
         break
       }
@@ -191,7 +206,8 @@ export class CanvasDataProcessor {
       case CommandTag.SetLineWidth: {
         const widthU16 = dataView.getUint16(dataPos, true)
 
-        const width = widthU16 / 100.0 // Simplified f16 conversion
+        const width = widthU16
+        //console.log(`Setting line width to ${width}`)
         ctx.lineWidth = width
         break
       }
@@ -202,11 +218,19 @@ export class CanvasDataProcessor {
 
         const vec = pointAccessor.get(vecIdx)
         if (tag === CommandTag.Translate) {
+          //console.log(`Translating canvas by (${vec.x}, ${vec.y})`)
           ctx.translate(vec.x, vec.y)
         } else {
-          // Scale factors stored as fixed point
-          ctx.scale(vec.x / 100.0, vec.y / 100.0)
+          // Our protocol encodes scale factors as i16 integers
+          // (1, -1) for mirroring.
+          ctx.scale(vec.x, vec.y)
         }
+        break
+      }
+
+      case CommandTag.Rotate: {
+        const angle = dataView.getFloat32(dataPos, true)
+        ctx.rotate(angle)
         break
       }
 
@@ -217,12 +241,11 @@ export class CanvasDataProcessor {
         const p1 = pointAccessor.get(p1Idx)
         const p2 = pointAccessor.get(p2Idx)
 
-        this.gradients[canvasRef] = ctx.createLinearGradient(
-          p1.x,
-          p1.y,
-          p2.x,
-          p2.y,
-        )
+        const gradient = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y)
+        this.gradients[canvasRef] = gradient
+        // console.log(
+        //   `Created linear gradient from (${p1.x}, ${p1.y}) to (${p2.x}, ${p2.y})`,
+        // )
         break
       }
 
@@ -235,7 +258,9 @@ export class CanvasDataProcessor {
 
         const gradient = this.gradients[canvasRef]
         if (gradient) {
-          // Assuming full opacity for gradient stops
+          // console.log(
+          //   `Adding color stop at position ${position} with color ${rgb.r}, ${rgb.g}, ${rgb.b}`,
+          // )
           gradient.addColorStop(
             position,
             `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 1.0)`,
@@ -246,7 +271,9 @@ export class CanvasDataProcessor {
 
       case CommandTag.SetFillGradient: {
         const gradient = this.gradients[canvasRef]
+
         if (gradient) {
+          //console.log("Setting fill gradient to", gradient)
           ctx.fillStyle = gradient
         }
         break
@@ -255,6 +282,7 @@ export class CanvasDataProcessor {
       case CommandTag.SetStrokeGradient: {
         const gradient = this.gradients[canvasRef]
         if (gradient) {
+          //console.log("Setting stroke gradient to", gradient)
           ctx.strokeStyle = gradient
         }
         break
@@ -269,18 +297,22 @@ export class CanvasDataProcessor {
         break
 
       case CommandTag.Fill:
+        // console.log("Filling canvas")
         ctx.fill()
         break
 
       case CommandTag.Stroke:
+        // console.log("Stroking canvas")
         ctx.stroke()
         break
 
       case CommandTag.Save:
+        //console.log("Saving canvas state")
         ctx.save()
         break
 
       case CommandTag.Restore:
+        //console.log("Restoring canvas state")
         ctx.restore()
         break
 
@@ -299,16 +331,6 @@ export class CanvasDataProcessor {
     console.warn(
       "executeCommands called directly - should use packet accumulator",
     )
-  }
-
-  // Helper for proper f16 to f32 conversion
-  private convertF16ToF32(f16: number): number {
-    // Simplified conversion - proper implementation would handle:
-    // - Sign bit (bit 15)
-    // - Exponent (bits 10-14)
-    // - Mantissa (bits 0-9)
-    // For now just treating as fixed point
-    return f16 / 1000.0
   }
 }
 

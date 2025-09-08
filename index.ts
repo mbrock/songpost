@@ -1,6 +1,6 @@
 import transcriptionText from "./transcription-simple.txt"
 import audioFile from "./not-my-fault.mp3"
-import { initSpectrumWasm } from "./spectrum-wasm"
+import { initSpectrumWasm } from "./spectrum"
 
 function waitForContentLoad(): Promise<void> {
   return new Promise((resolve) => {
@@ -43,28 +43,35 @@ audio.src = audioUrl
 
 const audioContext = new window.AudioContext()
 const analyser = audioContext.createAnalyser()
-analyser.fftSize = 1024
+analyser.fftSize = 4096
 
 const source = audioContext.createMediaElementSource(audio)
 source.connect(analyser)
 analyser.connect(audioContext.destination)
+
+// Ensure canvas has correct device-pixel size before initializing WASM
+function ensureInitialCanvasSize() {
+  const dpr = Math.max(1, window.devicePixelRatio || 1)
+  const w = Math.floor(canvas.clientWidth * dpr) || canvas.width
+  const h = Math.floor(canvas.clientHeight * dpr) || canvas.height
+  canvas.width = w
+  canvas.height = h
+}
+ensureInitialCanvasSize()
 
 // Create the arc-based spectrum visualizer
 const { wasm: spectrumVisualizer, canvasRef } = await initSpectrumWasm(
   canvas,
   analyser,
 )
+// Re-sync size after init in case DPR/layout changed
+spectrumVisualizer.resize(canvas.width, canvas.height)
 
-// Animation loop for spectrum
-let isAnimating = false
-
+// Animation loop for spectrum (perpetual rAF; checks audio state each tick)
 audio.onplaying = async () => {
-  await audioContext.resume()
-}
-
-audio.onpause = () => {
-  // Stop spectrum animation
-  isAnimating = false
+  try {
+    await audioContext.resume()
+  } catch {}
 }
 
 audio.onseeked = () => {
@@ -161,17 +168,21 @@ function nextEventFrom<K extends keyof HTMLElementEventMap>(
   })
 }
 
+// Revert to event-gated animation loop for reliability with media events
 async function animate(): Promise<void> {
   while (true) {
+    console.log("animate")
     await nextEventFrom(audio, "playing")
+    await audioContext.resume()
+    console.log("resume")
     while (!audio.paused && !audio.ended) {
       await nextAnimationFrame()
+      console.log("frame")
       spectrumVisualizer.draw(analyser, canvasRef)
       animateLyrics(audio.currentTime)
     }
   }
 }
-
 animate()
 
 function animateLyrics(t: number): void {
@@ -197,12 +208,19 @@ function animateLyrics(t: number): void {
   }
 }
 
-// Handle canvas resize
-window.addEventListener("resize", () => {
-  canvas.width = canvas.clientWidth
-  canvas.height = canvas.clientHeight
-  spectrumVisualizer.resize(canvas.width, canvas.height)
-})
+// Handle canvas resize + initial size
+function resizeCanvas() {
+  const dpr = Math.max(1, window.devicePixelRatio || 1)
+  const w = Math.floor(canvas.clientWidth * dpr)
+  const h = Math.floor(canvas.clientHeight * dpr)
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+    spectrumVisualizer.resize(w, h)
+  }
+}
+resizeCanvas()
+window.addEventListener("resize", resizeCanvas)
 
 const ctx = canvas.getContext("2d")!
 

@@ -75,6 +75,9 @@ pub const CanvasBuffer = struct {
         translate: struct {
             offset: u16, // Index to Vec2 offset
         },
+        rotate: struct {
+            angle: f32, // Immediate value
+        },
         scale: struct {
             factors: u16, // Index to Vec2 scale factors
         },

@@ -39,8 +39,7 @@ function getMimeType(path: string): string {
   return MIME_TYPES[ext] || "application/octet-stream"
 }
 
-console.log(`Starting simple server on http://localhost:${PORT}`)
-console.log(`Serving files from ${PUBLIC_DIR}`)
+console.log(`Server: http://localhost:${PORT} (dist: ${PUBLIC_DIR})`)
 
 serve({
   port: PORT,
@@ -48,6 +47,15 @@ serve({
 
   async fetch(req) {
     const url = new URL(req.url)
+    if (req.method === "POST" && url.pathname === "/capture") {
+      try {
+        const body = await req.text()
+        await Bun.write("capture.ndjson", body + "\n", { append: true })
+        return new Response("ok")
+      } catch (e) {
+        return new Response("err", { status: 500 })
+      }
+    }
     let pathname = url.pathname
 
     // Serve index.html for root
@@ -86,7 +94,7 @@ serve({
         }
 
         // File not found
-        console.log(`404: ${pathname}`)
+        // optional 404 logging removed for dev smoothness
         return new Response(`404: ${pathname} not found`, {
           status: 404,
           headers: { "Content-Type": "text/plain" },
@@ -97,11 +105,7 @@ serve({
       const mimeType = getMimeType(pathname)
 
       // Log WASM requests for debugging
-      if (isWasm) {
-        console.log(
-          `Serving WASM from ${WASM_DIR}: ${pathname} (${file.size} bytes)`,
-        )
-      }
+      // no per-request logging
 
       // Serve the file with proper headers
       return new Response(file, {
@@ -134,4 +138,4 @@ serve({
   },
 })
 
-console.log("Server is running. Press Ctrl+C to stop.")
+console.log("Server ready. Ctrl+C to stop.")

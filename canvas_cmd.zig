@@ -2,9 +2,6 @@ const std = @import("std");
 const canvas = @import("canvas.zig");
 const canvas_buffer = @import("canvas_buffer.zig");
 
-// Canvas is just file descriptor 3!
-const CANVAS_FD = 3;
-
 // Command opcodes for all canvas operations
 pub const CanvasOp = enum(u8) {
     // Basic drawing
@@ -53,6 +50,10 @@ pub const Bezi = packed struct { px1: f32, py1: f32, px2: f32, py2: f32, x: f32,
 // Global canvas buffer and writer
 var global_buffer: canvas_buffer.CanvasBuffer = undefined;
 var global_allocator: std.mem.Allocator = undefined;
+
+// Canvas is just file descriptor 3!
+const CANVAS_FD = 3;
+
 var canvas_file: std.fs.File = undefined;
 var canvas_writer_buffer: [8192]u8 = undefined;
 var canvas_file_writer: std.fs.File.Writer = undefined;
@@ -75,7 +76,6 @@ fn ensureCanvasInitialized() void {
         canvas_writer = &canvas_file_writer.interface;
 
         canvas_initialized = true;
-        // Canvas initialized as fd 3
     }
 }
 
@@ -111,6 +111,11 @@ pub const BufferedCanvas = struct {
         try self.setFillStyle(color.r, color.g, color.b, color.a);
     }
 
+    pub fn setStrokeStyle(self: BufferedCanvas, r: u8, g: u8, b: u8, a: u16) !void {
+        const rgb = try self.buffer.addRgb(r, g, b);
+        try self.buffer.add(.{ .set_stroke_style = .{ .rgb = rgb, .alpha = a } });
+    }
+
     pub fn save(self: BufferedCanvas) !void {
         try self.buffer.add(.save);
     }
@@ -122,6 +127,10 @@ pub const BufferedCanvas = struct {
     pub fn translate(self: BufferedCanvas, x: i16, y: i16) !void {
         const offset = try self.buffer.addPoint(x, y);
         try self.buffer.add(.{ .translate = .{ .offset = offset } });
+    }
+
+    pub fn rotate(self: BufferedCanvas, angle: f32) !void {
+        try self.buffer.add(.{ .rotate = .{ .angle = angle } });
     }
 
     pub fn scale(self: BufferedCanvas, x: i16, y: i16) !void {

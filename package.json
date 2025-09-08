@@ -17,6 +17,9 @@
     "typescript": "^5"
   },
   "dependencies": {
-    "@types/web": "^0.0.265"
+    "@napi-rs/canvas": "^0.1.79",
+    "@types/web": "^0.0.265",
+    "canvas": "^2.11.2",
+    "pngjs": "^7.0.0"
   }
 }

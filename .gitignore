@@ -45,3 +45,5 @@ coverage/
 # Audio files (if you want to exclude them)
 # *.mp3
 # *.wav
+*.png
+*.bin

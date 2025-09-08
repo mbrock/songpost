@@ -18,5 +18,5 @@
     "types": ["bun-types", "@types/dom-mediacapture-transform"]
   },
   "include": ["**/*.ts", "**/*.tsx", "global.d.ts", "region-capture.d.ts"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "dist", "zig-out"]
 }

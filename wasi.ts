@@ -63,8 +63,7 @@ export default class WASI {
         iovsLen: number,
         nwritten: number,
       ) => {
-        if (fd !== CANVAS_FILENO)
-          console.log("fd_write", fd, iovs, iovsLen, nwritten)
+        // no fd write logging in hot path
         const view = this.getDataView()
         let written = 0
 
@@ -133,11 +132,7 @@ export default class WASI {
               const line = new TextDecoder().decode(combined)
 
               // Output based on file descriptor
-              if (fd === WASI_STDOUT_FILENO) {
-                console.log(line)
-              } else if (fd === WASI_STDERR_FILENO) {
-                console.error("[Zig]", line)
-              }
+              // swallow stdout/stderr to avoid spam; caller can hook if needed
 
               // Clear the buffer for this fd
               this.buffers[fd] = []
