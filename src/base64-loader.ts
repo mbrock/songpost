@@ -1,4 +1,4 @@
-import { OnResolveArgs, PluginBuilder, type BunPlugin, $ } from "bun"
+import { PluginBuilder, type BunPlugin, $ } from "bun"
 
 const base64Loader: BunPlugin = {
   name: "base64-loader",
@@ -8,7 +8,9 @@ const base64Loader: BunPlugin = {
         with: { type: "text" },
       })
       return {
-        contents: `export default Uint8Array.fromBase64(${JSON.stringify(text.default)})`,
+        contents: `export default Uint8Array.fromBase64(${JSON.stringify(
+          text.default,
+        )})`,
         loader: "js",
       }
     })
