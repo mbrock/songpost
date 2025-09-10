@@ -39,7 +39,7 @@
 47.2 has
 47.7 to
 48.3 halt,
-49.0 man.
+485 man.
 50.3 We
 51.3 can't
 52.2 maintain
@@ -48,7 +48,7 @@
 53.8 isn't
 54.1 the
 54.6 default,
-57.4 man.
+55.0 man.
 57.8 So
 58.3 just
 58.5 in
@@ -98,16 +98,15 @@
 87.6 at
 88.0 our
 88.6 leisure.
-90.8 Then
+90.8 Then,
 91.2 even
-91.5 odds
-91.9 will
+91.5 odds,
+91.9 we'll
 92.0 be
 92.4 as
-92.8 God,"
+92.8 gods,"
 93.2 said
-94.1 said
-94.4 Sam
+93.8 Sam
 94.6 to
 95.2 Eliezer.
 101.3 With
@@ -116,8 +115,7 @@
 104.2 and
 104.6 heavy
 105.1 heart,
-106.5 the
-106.7 leezer
+106.5 Eliezer
 106.9 left
 107.3 Sam
 108.0 Altman.
@@ -127,7 +125,6 @@
 110.4 by
 111.1 and
 111.5 AGI
-112.1 on
 112.7 progresses
 113.5 to
 114.4 assault
@@ -149,8 +146,6 @@
 124.3 long
 124.9 since
 125.2 dead,
-125.7 have
-126.5 been,
 126.9 and
 127.1 cannot
 127.6 hear
@@ -169,6 +164,5 @@
 141.7 It's
 142.1 not
 142.4 my
-143.1 default.
-156.4 Oh,
-157.8 man.
+143.1 default—
+158.0 man.
